@@ -1,5 +1,5 @@
 import type { SqliteDatabase } from "../db/database.js";
-import type { BankAccountRow, TransactionRow, WalletRow } from "../db/rows.js";
+import type { AdminAuditLogRow, BankAccountRow, TransactionRow, WalletRow } from "../db/rows.js";
 import { DomainError, assertPositiveAmount } from "../shared/errors.js";
 import { stringifyJson } from "../shared/json.js";
 import { nowIso } from "../shared/time.js";
@@ -12,6 +12,17 @@ export interface Balance {
   bank: number;
   walletFrozen: boolean;
   bankFrozen: boolean;
+}
+
+export interface FreezeStatus {
+  wallet: {
+    frozen: boolean;
+    reason: string | null;
+  };
+  bank: {
+    frozen: boolean;
+    reason: string | null;
+  };
 }
 
 export interface AdminAdjustInput {
@@ -67,6 +78,21 @@ export class EconomyService {
       bank: bank.balance,
       walletFrozen: wallet.is_frozen === 1,
       bankFrozen: bank.is_frozen === 1
+    };
+  }
+
+  getFreezeStatus(guildId: string, userId: string): FreezeStatus {
+    const wallet = this.getWallet(guildId, userId);
+    const bank = this.getBank(guildId, userId);
+    return {
+      wallet: {
+        frozen: wallet.is_frozen === 1,
+        reason: wallet.freeze_reason
+      },
+      bank: {
+        frozen: bank.is_frozen === 1,
+        reason: bank.freeze_reason
+      }
     };
   }
 
@@ -315,6 +341,7 @@ export class EconomyService {
   }
 
   listAdminTransactions(guildId: string, targetUserId: string, limit = 50): TransactionRow[] {
+    const safeLimit = this.clampLimit(limit);
     return this.db
       .prepare(
         `SELECT * FROM transactions
@@ -322,7 +349,32 @@ export class EconomyService {
          ORDER BY id DESC
          LIMIT ?`
       )
-      .all(guildId, targetUserId, targetUserId, limit) as TransactionRow[];
+      .all(guildId, targetUserId, targetUserId, safeLimit) as TransactionRow[];
+  }
+
+  listAdminAuditLogs(
+    guildId: string,
+    options: { userId?: string | null; limit?: number } = {}
+  ): AdminAuditLogRow[] {
+    const safeLimit = this.clampLimit(options.limit ?? 20);
+    if (options.userId) {
+      return this.db
+        .prepare(
+          `SELECT * FROM admin_audit_logs
+           WHERE guild_id = ? AND (actor_user_id = ? OR target_user_id = ?)
+           ORDER BY id DESC
+           LIMIT ?`
+        )
+        .all(guildId, options.userId, options.userId, safeLimit) as AdminAuditLogRow[];
+    }
+    return this.db
+      .prepare(
+        `SELECT * FROM admin_audit_logs
+         WHERE guild_id = ?
+         ORDER BY id DESC
+         LIMIT ?`
+      )
+      .all(guildId, safeLimit) as AdminAuditLogRow[];
   }
 
   createTransaction(input: {
@@ -421,5 +473,10 @@ export class EconomyService {
     if (!reason.trim()) {
       throw new DomainError("管理者操作には理由が必要です。", "reason_required");
     }
+  }
+
+  private clampLimit(limit: number): number {
+    if (!Number.isInteger(limit)) return 20;
+    return Math.max(1, Math.min(limit, 50));
   }
 }

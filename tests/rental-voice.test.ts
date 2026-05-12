@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import type { Client } from "discord.js";
 import { openMemoryDatabase } from "../src/db/database.js";
+import { MaintenanceTasks } from "../src/discord/maintenance.js";
+import type { VoiceStateRewardTracker } from "../src/discord/voice-state-rewards.js";
 import { EconomyService } from "../src/services/economy-service.js";
 import { RentalVoiceService } from "../src/services/rental-voice-service.js";
 import { SettingsService } from "../src/services/settings-service.js";
@@ -95,5 +98,49 @@ describe("rental voice service", () => {
 
     expect(() => rentals.extend(rental.id, "bob")).toThrow("自分のレンタルVCだけ延長できます。");
     expect(() => rentals.extend(rental.id, "admin", { allowAdmin: true })).not.toThrow();
+  });
+
+  it("lists rental voice channels across active and deleted states", () => {
+    const { rentals } = setup();
+    const active = rentals.startCreationPayment("guild", "alice", "作業部屋");
+    rentals.completeCreation(active.id, "channel-1", new Date("2026-05-13T00:00:00.000Z"));
+    const deleted = rentals.startCreationPayment("guild", "alice", "削除予定");
+    rentals.completeCreation(deleted.id, "channel-2", new Date("2026-05-13T00:00:00.000Z"));
+    rentals.markDeleted(deleted.id, "alice", "owner_deleted");
+
+    expect(rentals.listRentals("guild").map((row) => row.status)).toEqual(["owner_deleted", "active"]);
+    expect(rentals.getRentalForGuild("guild", active.id)).toMatchObject({ id: active.id, status: "active" });
+    expect(() => rentals.getRentalForGuild("other-guild", active.id)).toThrow("レンタルVCが見つかりません。");
+  });
+
+  it("returns maintenance run counts for expired, empty, and voice reward checkpoint targets", async () => {
+    const { db, rentals } = setup();
+    const expired = rentals.startCreationPayment("guild", "alice", "期限切れ");
+    rentals.completeCreation(expired.id, "channel-expired", new Date("2026-05-12T23:00:00.000Z"));
+    const empty = rentals.startCreationPayment("guild", "alice", "無人");
+    rentals.completeCreation(empty.id, "channel-empty", new Date("2026-05-13T00:00:00.000Z"));
+    rentals.markEmptySince(empty.id, new Date("2026-05-13T00:05:00.000Z"));
+
+    const client = {
+      guilds: { fetch: async () => ({ id: "guild" }) },
+      channels: {
+        fetch: async () => ({
+          isDMBased: () => false,
+          delete: async () => undefined
+        })
+      }
+    } as unknown as Client;
+    const voiceRewards = {
+      processGuild: async () => 2
+    } as unknown as VoiceStateRewardTracker;
+    const maintenance = new MaintenanceTasks(db, client, voiceRewards, "guild");
+
+    await expect(maintenance.runOnce(new Date("2026-05-13T00:36:00.000Z"))).resolves.toEqual({
+      expiredRentals: 1,
+      emptyRentals: 1,
+      voiceRewardSessions: 2
+    });
+    expect(rentals.getRental(expired.id).status).toBe("expired");
+    expect(rentals.getRental(empty.id).status).toBe("empty_deleted");
   });
 });

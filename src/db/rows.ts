@@ -39,6 +39,21 @@ export interface TransactionRow {
   created_at: string;
 }
 
+export interface AdminAuditLogRow {
+  id: number;
+  guild_id: string;
+  actor_user_id: string;
+  action: string;
+  target_user_id: string | null;
+  reason: string;
+  before_json: string;
+  after_json: string;
+  details_json: string;
+  discord_channel_id: string | null;
+  discord_message_id: string | null;
+  created_at: string;
+}
+
 export interface VoiceRewardSettingsRow {
   guild_id: string;
   interval_minutes: number;

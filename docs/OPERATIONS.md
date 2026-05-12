@@ -1,0 +1,214 @@
+# 運用手順
+
+この文書は `sakaba-master` のセットアップ、デプロイ、復旧確認の手順です。仕様判断の正本は [DESIGN.md](DESIGN.md) です。
+
+## 固定パス
+
+このホストでの本番運用パス:
+
+| 用途 | パス |
+| --- | --- |
+| ソースチェックアウト | `/tank/nas/github/ainoobmenpg/sakaba-master` |
+| 本番アプリ | `/tank/projects/apps/sakaba-master` |
+| 本番envディレクトリ | `/etc/sakaba-master` |
+| 本番envファイル | `/etc/sakaba-master/sakaba-master.env` |
+| 本番SQLiteディレクトリ | `/var/lib/sakaba-master` |
+| 推奨DB | `/var/lib/sakaba-master/sakaba-master.sqlite` |
+| systemd unit | `/etc/systemd/system/sakaba-master.service` |
+| service名 | `sakaba-master.service` |
+
+ソースチェックアウトを systemd の `WorkingDirectory` にしません。本番は `/tank/projects/apps/sakaba-master` から起動します。
+
+## 環境変数
+
+`.env` と本番envに置く値:
+
+| 変数 | 必須 | 内容 |
+| --- | --- | --- |
+| `DISCORD_TOKEN` | 必須 | Discord Botトークン。表示、コミット、ログ出力は禁止です。 |
+| `CLIENT_ID` | 必須 | DiscordアプリケーションID。 |
+| `GUILD_ID` | 必須 | コマンド登録と単一ギルド運用の対象ギルドID。 |
+| `DATABASE_PATH` | 必須 | SQLite DBパス。 |
+| `APP_NAME` | 任意 | アプリ名。未指定時は `酒場のマスター`。 |
+| `BOT_DISPLAY_NAME` | 任意 | Bot表示名。未指定時は `酒場のマスター`。 |
+| `ADMIN_ROLE_IDS` | 任意 | 初期管理者ロールID。カンマ区切り。 |
+| `ADMIN_ALLOW_ALL` | 任意 | `true` または `1` で全員を管理者扱いにします。テスト時だけ使います。 |
+| `LOG_CHANNEL_ID` | 任意 | 初期ログチャンネルID。DB設定が優先されます。 |
+
+`.env` は起動補助です。通貨名、ログチャンネル、管理者ロール、VC報酬、レンタルVC価格などの運用値はDB設定を優先します。
+
+## Discord権限
+
+OAuth2 scope:
+
+- `bot`
+- `applications.commands`
+
+Gateway Intent:
+
+- `Guilds`
+- `GuildMembers`
+- `GuildVoiceStates`
+
+Bot権限:
+
+- チャンネルを表示
+- メッセージを送る
+- 埋め込みリンク
+- メッセージ履歴を読む
+- チャンネルの管理
+- 接続
+- 発言
+- メンバーを移動
+
+レンタルVCカテゴリでは、Botに少なくとも `チャンネルを表示`、`チャンネルの管理`、`接続`、`発言` を許可します。管理者用テキストチャンネルをBotに作らせる場合は、権限上書きを編集できるよう `チャンネルの管理` が必要です。
+
+## チャンネル準備
+
+推奨チャンネル:
+
+| 種別 | 名前 | 用途 |
+| --- | --- | --- |
+| テキスト | `酒場のマスターログ` | 送金、VC作成などの公開ログ送信先。 |
+| テキスト | `酒場のマスター管理` | 管理者がコマンドを試す場所。`@everyone` から見えないようにします。 |
+| VC | `酒場VC` | VC報酬の手動確認用。 |
+| カテゴリ | 任意 | レンタルVC作成先。Botに `チャンネルの管理` を付与します。 |
+
+設定コマンド例:
+
+```text
+/admin-config log-channel channel:#酒場のマスターログ reason:初期設定
+/admin-vc settings reason:初期設定 category:<カテゴリID>
+/admin-config admin-roles roles:<ロールID1>,<ロールID2> reason:初期設定
+```
+
+`ADMIN_ALLOW_ALL=true` のまま実運用しません。初期確認後、実管理者ロールを設定して `ADMIN_ALLOW_ALL=false` に戻します。
+
+## ローカル確認
+
+```bash
+pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+コマンド定義を変更した場合は、ビルド後に `pnpm deploy-commands` を実行します。
+
+```bash
+set -a
+. ./.env
+set +a
+pnpm build
+pnpm deploy-commands
+```
+
+成功時は登録されたコマンド数が表示されます。現在の実装では `14 commands deployed.` が期待値です。
+
+## 本番更新
+
+ソースチェックアウトで検証してから、コミット、プッシュ、本番チェックアウトのfast-forwardを行います。
+
+```bash
+cd /tank/nas/github/ainoobmenpg/sakaba-master
+git status --short --branch
+pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm test
+pnpm build
+git status --short
+git add <変更ファイル>
+git commit
+git push origin main
+```
+
+本番チェックアウト:
+
+```bash
+cd /tank/projects/apps/sakaba-master
+git status --short --branch
+git fetch origin main
+git pull --ff-only origin main
+pnpm install --frozen-lockfile --prod=false
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+スラッシュコマンド定義を変更した場合:
+
+```bash
+set -a
+. /etc/sakaba-master/sakaba-master.env
+set +a
+pnpm deploy-commands
+```
+
+サービス再起動:
+
+```bash
+sudo systemctl restart sakaba-master.service
+```
+
+## 検証
+
+```bash
+systemctl is-active sakaba-master.service
+systemctl show sakaba-master.service -p FragmentPath -p ExecStart -p WorkingDirectory -p ActiveState -p SubState
+journalctl -u sakaba-master.service -n 80 --no-pager
+test -f /var/lib/sakaba-master/sakaba-master.sqlite
+```
+
+期待値:
+
+- service が `active`
+- `WorkingDirectory=/tank/projects/apps/sakaba-master`
+- `ExecStart` が `node dist/index.js`
+- ログに Discord ready が出ている
+- SQLite DB が `/var/lib/sakaba-master` にある
+
+## DBバックアップ
+
+実DBを扱う前にバックアップします。
+
+```bash
+mkdir -p /var/lib/sakaba-master/backups
+sqlite3 /var/lib/sakaba-master/sakaba-master.sqlite ".backup '/var/lib/sakaba-master/backups/sakaba-master.$(date -u +%Y%m%dT%H%M%SZ).sqlite'"
+```
+
+WAL運用では、DBファイルだけでなく `-wal` と `-shm` の存在も考慮します。アプリ停止中でない場合は SQLite の `.backup` を優先します。
+
+## 復旧とトラブルシュート
+
+### コマンド登録が Discord API で失敗する
+
+`APPLICATION_COMMAND_OPTIONS_REQUIRED_INVALID` が出る場合、required option が optional option より後ろにあります。`tests/discord-commands.test.ts` を更新し、`pnpm test` で検出できる状態にします。
+
+### レンタルVC作成が失敗して返金される
+
+レンタルVCカテゴリでBotに `チャンネルの管理` があるか確認します。カテゴリIDは `/admin-vc settings category:<カテゴリID>` で設定します。
+
+### ログチャンネルへ送信されない
+
+`/admin-config show` でログチャンネルIDを確認し、Botにチャンネル閲覧と送信権限があるか確認します。送信失敗時もDBの監査ログを正とします。
+
+### VC報酬が付与されない
+
+次を確認します。
+
+- 1人VCではない
+- AFKチャンネルではない
+- self mute / self deaf ではない
+- 対象ユーザーが財布または銀行凍結中ではない
+- 除外VC、除外ロールに該当していない
+- Botに `GuildVoiceStates` intent がある
+
+### 本番envを確認したい
+
+トークンを含むため、envファイルの中身は表示しません。安全な確認だけにします。
+
+```bash
+ls -l /etc/sakaba-master/sakaba-master.env
+wc -l /etc/sakaba-master/sakaba-master.env
+grep -q '^ADMIN_ALLOW_ALL=true$' /etc/sakaba-master/sakaba-master.env && echo 'admin-allow-all-enabled'
+```

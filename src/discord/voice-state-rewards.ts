@@ -33,7 +33,7 @@ export class VoiceStateRewardTracker {
     }
   }
 
-  async processGuild(guild: Guild): Promise<void> {
+  async processGuild(guild: Guild): Promise<number> {
     const sessions = this.rewards.listActiveSessions(guild.id);
     for (const session of sessions) {
       const member = await guild.members.fetch(session.user_id).catch(() => null);
@@ -57,6 +57,7 @@ export class VoiceStateRewardTracker {
         }
       });
     }
+    return sessions.length;
   }
 
   private finishLatestActiveSession(state: VoiceState): void {

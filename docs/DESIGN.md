@@ -4,6 +4,13 @@
 
 この文書は、初回実装で `/goal` に渡して自走できる粒度の正本仕様です。初回完成物には、経済、銀行、送金、履歴、凍結、VC報酬、レンタルVC、管理者コマンド、監査ログを含めます。最優先事項は監査性です。
 
+## 関連ドキュメント
+
+- [../README.md](../README.md): リポジトリ入口、ローカル開発、ドキュメント一覧。
+- [COMMANDS.md](COMMANDS.md): Discordスラッシュコマンドの運用リファレンス。
+- [OPERATIONS.md](OPERATIONS.md): 環境変数、Discord権限、チャンネル準備、本番デプロイ、復旧確認。
+- [ARCHITECTURE.md](ARCHITECTURE.md): 実装構成、サービス責務、DBと不変条件。
+
 ## 前提
 
 - リポジトリ名は `sakaba-master` とする。
@@ -43,6 +50,7 @@
 - VC浮上ボーナスの条件と金額を設定する
 - レンタルVCの価格、期限、削除条件を設定する
 - 問題発生時に監査ログから操作履歴を確認する
+- 定期処理の復旧補助として、VC報酬チェックとレンタルVC削除処理を手動実行する
 
 ## 村人Aとの分離理由
 
@@ -253,11 +261,12 @@ Discordのログ出力先チャンネルは `/admin-config` で設定する。�
 ### 管理者向けコマンド
 
 - `/admin-balance` 残高確認、付与、減算、上書き
-- `/admin-freeze` 凍結、解除
-- `/admin-history` 履歴検索
-- `/admin-vc` VC設定、削除、延長、所有者変更
-- `/admin-reward` VC浮上ボーナス設定
-- `/admin-config` 通貨名、価格、ログチャンネル、管理者ロールなどの設定
+- `/admin-freeze` 凍結、解除、凍結状態確認
+- `/admin-history` 取引履歴検索、管理者操作監査ログ検索
+- `/admin-vc` VC一覧、状態確認、設定、削除、延長、所有者変更
+- `/admin-reward` VC浮上ボーナス設定確認、更新
+- `/admin-maintenance` 期限切れ/無人レンタルVC削除とVC報酬チェックの手動実行
+- `/admin-config` 通貨名、ログチャンネル、管理者ロール、`ADMIN_ALLOW_ALL` 状態などの設定確認、更新
 
 管理者判定はDB設定の管理者ロールを基本にし、必要に応じてDiscord権限も確認する。
 
@@ -387,6 +396,7 @@ VC滞在セッションを保存する。
 - `user_id`
 - `voice_channel_id`
 - `joined_at`
+- `last_checked_at`
 - `left_at`
 - `eligible_seconds`
 - `rewarded_amount`
@@ -531,6 +541,8 @@ active -> empty_waiting -> deleted
 - 埋め込みリンク
 - メッセージ履歴を読む
 - チャンネルの管理
+- 接続
+- 発言
 - メンバーを移動
 
 `ロールの管理` は、初回実装でロールを操作しないため必須にしない。将来レンタルVC所有者ロールや凍結ロールを扱う場合に追加検討する。
@@ -551,30 +563,31 @@ active -> empty_waiting -> deleted
 - `APP_NAME`
 - `BOT_DISPLAY_NAME`
 - `ADMIN_ROLE_IDS`
+- `ADMIN_ALLOW_ALL`
 - `LOG_CHANNEL_ID`
 
 DB設定:
 
-- `app_name`
-- `bot_display_name`
-- `currency_name`
-- `log_channel_id`
-- `admin_role_ids_json`
-- `voice_reward_interval_minutes`
-- `voice_reward_amount`
-- `voice_reward_cap_amount`
-- `voice_reward_cap_window`
-- `voice_reward_eligible_channel_ids_json`
-- `voice_reward_excluded_channel_ids_json`
-- `voice_reward_eligible_role_ids_json`
-- `voice_reward_excluded_role_ids_json`
-- `rental_voice_purchase_mode`
-- `rental_voice_price_amount`
-- `rental_voice_duration_minutes`
-- `rental_voice_extension_price_amount`
-- `rental_voice_extension_duration_minutes`
-- `rental_voice_delete_when_empty_minutes`
-- `rental_voice_category_id`
+- `guild_settings.app_name`
+- `guild_settings.bot_display_name`
+- `guild_settings.currency_name`
+- `guild_settings.log_channel_id`
+- `guild_settings.admin_role_ids_json`
+- `voice_reward_settings.interval_minutes`
+- `voice_reward_settings.reward_amount`
+- `voice_reward_settings.cap_amount`
+- `voice_reward_settings.cap_window`
+- `voice_reward_settings.eligible_channel_ids_json`
+- `voice_reward_settings.excluded_channel_ids_json`
+- `voice_reward_settings.eligible_role_ids_json`
+- `voice_reward_settings.excluded_role_ids_json`
+- `rental_voice_settings.purchase_mode`
+- `rental_voice_settings.price_amount`
+- `rental_voice_settings.duration_minutes`
+- `rental_voice_settings.extension_price_amount`
+- `rental_voice_settings.extension_duration_minutes`
+- `rental_voice_settings.delete_when_empty_minutes`
+- `rental_voice_settings.category_id`
 
 運用値はDB設定を優先し、`.env` は初回起動と単一ギルド運用の補助として扱う。
 
@@ -604,6 +617,8 @@ DB設定:
 - 通貨名を変更しても、過去履歴には当時の表示名を `currency_name_snapshot` として残す。
 - 大きな残高変更や移行後は、総残高と取引履歴の整合性を確認する。
 - 本番Bot起動、本番Discord権限変更、既存DB移行は、明示依頼があるまで行わない。
+- Discordコマンド定義を追加、削除、変更した場合は、ビルド後に `pnpm deploy-commands` を実行して対象ギルドへ再登録する。
+- `/admin-maintenance run` は定期処理の手動補助と運用復旧用であり、開発者用テストコマンドとして扱わない。
 
 ## 受け入れ条件
 

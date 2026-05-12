@@ -18,9 +18,18 @@ describe("discord command definitions", () => {
         "admin-history",
         "admin-vc",
         "admin-reward",
+        "admin-maintenance",
         "admin-config"
       ])
     );
+  });
+
+  it("defines operational admin subcommands for inspection and recovery", () => {
+    expect(subcommandNames("admin-freeze")).toEqual(expect.arrayContaining(["freeze", "unfreeze", "status"]));
+    expect(subcommandNames("admin-history")).toEqual(expect.arrayContaining(["transactions", "audit"]));
+    expect(subcommandNames("admin-vc")).toEqual(expect.arrayContaining(["list", "show", "delete", "extend", "owner", "settings"]));
+    expect(subcommandNames("admin-reward")).toEqual(expect.arrayContaining(["show", "set"]));
+    expect(subcommandNames("admin-maintenance")).toEqual(["run"]);
   });
 
   it("places required options before optional options for Discord API validation", () => {
@@ -29,6 +38,12 @@ describe("discord command definitions", () => {
     }
   });
 });
+
+function subcommandNames(commandName: string): string[] {
+  const command = applicationCommands.find((item) => item.name === commandName);
+  if (!command?.options) return [];
+  return command.options.map((option) => option.name);
+}
 
 function expectRequiredOptionsFirst(options: Array<{ required?: boolean; options?: unknown[] }>): void {
   let sawOptional = false;

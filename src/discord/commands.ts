@@ -115,14 +115,40 @@ export const commandBuilders = [
             .addChoices({ name: "財布", value: "wallet" }, { name: "銀行", value: "bank" }, { name: "全体", value: "all" })
         )
         .addStringOption((option) => option.setName("reason").setDescription("理由").setRequired(true))
+    )
+    .addSubcommand((subcommand) =>
+      subcommand
+        .setName("status")
+        .setDescription("凍結状態を確認します")
+        .addUserOption((option) => option.setName("user").setDescription("対象者").setRequired(true))
     ),
   new SlashCommandBuilder()
     .setName("admin-history")
     .setDescription("管理者用の履歴検索です")
-    .addUserOption((option) => option.setName("user").setDescription("対象者").setRequired(true)),
+    .addSubcommand((subcommand) =>
+      subcommand
+        .setName("transactions")
+        .setDescription("取引履歴を検索します")
+        .addUserOption((option) => option.setName("user").setDescription("対象者").setRequired(true))
+        .addIntegerOption((option) => option.setName("limit").setDescription("表示件数").setRequired(false).setMinValue(1).setMaxValue(20))
+    )
+    .addSubcommand((subcommand) =>
+      subcommand
+        .setName("audit")
+        .setDescription("管理者操作ログを検索します")
+        .addUserOption((option) => option.setName("user").setDescription("対象者または操作者").setRequired(false))
+        .addIntegerOption((option) => option.setName("limit").setDescription("表示件数").setRequired(false).setMinValue(1).setMaxValue(20))
+    ),
   new SlashCommandBuilder()
     .setName("admin-vc")
     .setDescription("管理者用のレンタルVC操作です")
+    .addSubcommand((subcommand) => subcommand.setName("list").setDescription("レンタルVC一覧を表示します"))
+    .addSubcommand((subcommand) =>
+      subcommand
+        .setName("show")
+        .setDescription("レンタルVCの状態を表示します")
+        .addIntegerOption((option) => option.setName("id").setDescription("レンタルVC ID").setRequired(true).setMinValue(1))
+    )
     .addSubcommand((subcommand) =>
       subcommand
         .setName("delete")
@@ -159,11 +185,26 @@ export const commandBuilders = [
     ),
   new SlashCommandBuilder()
     .setName("admin-reward")
-    .setDescription("VC報酬設定を更新します")
-    .addStringOption((option) => option.setName("reason").setDescription("理由").setRequired(true))
-    .addIntegerOption((option) => option.setName("interval").setDescription("間隔分").setRequired(false).setMinValue(1))
-    .addIntegerOption((option) => option.setName("amount").setDescription("報酬額").setRequired(false).setMinValue(0))
-    .addIntegerOption((option) => option.setName("daily-cap").setDescription("日次上限").setRequired(false).setMinValue(0)),
+    .setDescription("VC報酬設定を確認・更新します")
+    .addSubcommand((subcommand) => subcommand.setName("show").setDescription("VC報酬設定を表示します"))
+    .addSubcommand((subcommand) =>
+      subcommand
+        .setName("set")
+        .setDescription("VC報酬設定を更新します")
+        .addStringOption((option) => option.setName("reason").setDescription("理由").setRequired(true))
+        .addIntegerOption((option) => option.setName("interval").setDescription("間隔分").setRequired(false).setMinValue(1))
+        .addIntegerOption((option) => option.setName("amount").setDescription("報酬額").setRequired(false).setMinValue(0))
+        .addIntegerOption((option) => option.setName("daily-cap").setDescription("日次上限").setRequired(false).setMinValue(0))
+    ),
+  new SlashCommandBuilder()
+    .setName("admin-maintenance")
+    .setDescription("管理者用のメンテナンス処理です")
+    .addSubcommand((subcommand) =>
+      subcommand
+        .setName("run")
+        .setDescription("期限切れVC削除とVC報酬チェックを手動実行します")
+        .addStringOption((option) => option.setName("reason").setDescription("理由").setRequired(true))
+    ),
   new SlashCommandBuilder()
     .setName("admin-config")
     .setDescription("Bot設定を確認します")

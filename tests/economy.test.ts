@@ -117,4 +117,18 @@ describe("economy service", () => {
       )
     ).toEqual({ count: 0 });
   });
+
+  it("returns freeze status and filters admin audit logs by user and limit", () => {
+    const { economy } = setup();
+    economy.freeze("guild", "alice", "wallet", "admin", "財布調査");
+    economy.freeze("guild", "bob", "bank", "admin", "銀行調査");
+    economy.unfreeze("guild", "bob", "bank", "admin", "解除");
+
+    expect(economy.getFreezeStatus("guild", "alice")).toEqual({
+      wallet: { frozen: true, reason: "財布調査" },
+      bank: { frozen: false, reason: null }
+    });
+    expect(economy.listAdminAuditLogs("guild", { userId: "bob", limit: 1 })).toHaveLength(1);
+    expect(economy.listAdminAuditLogs("guild", { userId: "alice" }).map((row) => row.target_user_id)).toEqual(["alice"]);
+  });
 });

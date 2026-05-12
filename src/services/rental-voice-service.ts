@@ -244,6 +244,19 @@ export class RentalVoiceService {
       .all(now.toISOString()) as RentalVoiceChannelRow[];
   }
 
+  listRentals(guildId: string, limit = 20): RentalVoiceChannelRow[] {
+    const safeLimit = Number.isInteger(limit) ? Math.max(1, Math.min(limit, 50)) : 20;
+    return this.db
+      .prepare(
+        `SELECT *
+         FROM rental_voice_channels
+         WHERE guild_id = ?
+         ORDER BY id DESC
+         LIMIT ?`
+      )
+      .all(guildId, safeLimit) as RentalVoiceChannelRow[];
+  }
+
   getRental(id: number): RentalVoiceChannelRow {
     const row = this.db.prepare("SELECT * FROM rental_voice_channels WHERE id = ?").get(id) as
       | RentalVoiceChannelRow
@@ -252,6 +265,14 @@ export class RentalVoiceService {
       throw new DomainError("レンタルVCが見つかりません。", "rental_not_found");
     }
     return row;
+  }
+
+  getRentalForGuild(guildId: string, id: number): RentalVoiceChannelRow {
+    const rental = this.getRental(id);
+    if (rental.guild_id !== guildId) {
+      throw new DomainError("レンタルVCが見つかりません。", "rental_not_found");
+    }
+    return rental;
   }
 
   private createEvent(
