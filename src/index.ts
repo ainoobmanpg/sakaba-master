@@ -1,4 +1,4 @@
-import { Client, GatewayIntentBits } from "discord.js";
+import { Client, Events, GatewayIntentBits } from "discord.js";
 import { loadConfig } from "./config.js";
 import { openDatabase } from "./db/database.js";
 import { CommandHandlers } from "./discord/handlers.js";
@@ -24,7 +24,7 @@ const handlers = new CommandHandlers(db, client, { adminAllowAll: config.adminAl
 const voiceRewards = new VoiceStateRewardTracker(db);
 const maintenance = new MaintenanceTasks(db, client, voiceRewards, config.guildId);
 
-client.once("ready", () => {
+client.once(Events.ClientReady, () => {
   console.log(`${client.user?.tag ?? "Bot"} is ready.`);
   maintenance.start();
 });
