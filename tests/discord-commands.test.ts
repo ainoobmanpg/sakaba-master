@@ -22,4 +22,21 @@ describe("discord command definitions", () => {
       ])
     );
   });
+
+  it("places required options before optional options for Discord API validation", () => {
+    for (const command of applicationCommands) {
+      expectRequiredOptionsFirst(command.options ?? []);
+    }
+  });
 });
+
+function expectRequiredOptionsFirst(options: Array<{ required?: boolean; options?: unknown[] }>): void {
+  let sawOptional = false;
+  for (const option of options) {
+    if (option.required === false) sawOptional = true;
+    if (option.required === true && sawOptional) {
+      throw new Error("required option appears after optional option");
+    }
+    expectRequiredOptionsFirst((option.options as Array<{ required?: boolean; options?: unknown[] }> | undefined) ?? []);
+  }
+}

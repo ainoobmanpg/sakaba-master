@@ -149,21 +149,21 @@ export const commandBuilders = [
       subcommand
         .setName("settings")
         .setDescription("レンタルVC設定を更新します")
+        .addStringOption((option) => option.setName("reason").setDescription("理由").setRequired(true))
         .addIntegerOption((option) => option.setName("price").setDescription("作成価格").setRequired(false).setMinValue(0))
         .addIntegerOption((option) => option.setName("duration").setDescription("作成時の分数").setRequired(false).setMinValue(1))
         .addIntegerOption((option) => option.setName("extend-price").setDescription("延長価格").setRequired(false).setMinValue(0))
         .addIntegerOption((option) => option.setName("extend-duration").setDescription("延長分数").setRequired(false).setMinValue(1))
         .addIntegerOption((option) => option.setName("empty-delete").setDescription("無人削除までの分数").setRequired(false).setMinValue(0))
         .addStringOption((option) => option.setName("category").setDescription("カテゴリID").setRequired(false))
-        .addStringOption((option) => option.setName("reason").setDescription("理由").setRequired(true))
     ),
   new SlashCommandBuilder()
     .setName("admin-reward")
     .setDescription("VC報酬設定を更新します")
+    .addStringOption((option) => option.setName("reason").setDescription("理由").setRequired(true))
     .addIntegerOption((option) => option.setName("interval").setDescription("間隔分").setRequired(false).setMinValue(1))
     .addIntegerOption((option) => option.setName("amount").setDescription("報酬額").setRequired(false).setMinValue(0))
-    .addIntegerOption((option) => option.setName("daily-cap").setDescription("日次上限").setRequired(false).setMinValue(0))
-    .addStringOption((option) => option.setName("reason").setDescription("理由").setRequired(true)),
+    .addIntegerOption((option) => option.setName("daily-cap").setDescription("日次上限").setRequired(false).setMinValue(0)),
   new SlashCommandBuilder()
     .setName("admin-config")
     .setDescription("Bot設定を確認します")
