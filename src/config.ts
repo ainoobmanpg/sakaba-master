@@ -8,6 +8,7 @@ export interface AppConfig {
   guildId: string;
   databasePath: string;
   adminRoleIds: string[];
+  adminAllowAll: boolean;
   logChannelId: string | null;
 }
 
@@ -28,6 +29,10 @@ function csv(value: string | undefined): string[] {
     : [];
 }
 
+function booleanFlag(value: string | undefined): boolean {
+  return value === "true" || value === "1";
+}
+
 export function loadConfig(): AppConfig {
   return {
     appName: process.env.APP_NAME || "酒場のマスター",
@@ -37,6 +42,7 @@ export function loadConfig(): AppConfig {
     guildId: required("GUILD_ID"),
     databasePath: required("DATABASE_PATH"),
     adminRoleIds: csv(process.env.ADMIN_ROLE_IDS),
+    adminAllowAll: booleanFlag(process.env.ADMIN_ALLOW_ALL),
     logChannelId: process.env.LOG_CHANNEL_ID || null
   };
 }

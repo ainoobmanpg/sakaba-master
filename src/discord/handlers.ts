@@ -16,7 +16,8 @@ export class CommandHandlers {
 
   constructor(
     db: SqliteDatabase,
-    private readonly client: Client
+    private readonly client: Client,
+    private readonly options: { adminAllowAll?: boolean } = {}
   ) {
     this.economy = new EconomyService(db);
     this.rentals = new RentalVoiceService(db);
@@ -366,7 +367,7 @@ export class CommandHandlers {
   }
 
   private async requireAdmin(interaction: ChatInputCommandInteraction): Promise<void> {
-    if (!isAdmin(interaction, this.settings)) {
+    if (!isAdmin(interaction, this.settings, this.options)) {
       throw new DomainError("権限不足です。管理者ロールまたは管理者権限が必要です。", "permission_denied");
     }
   }

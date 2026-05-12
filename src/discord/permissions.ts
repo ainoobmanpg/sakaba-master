@@ -3,8 +3,13 @@ import { PermissionFlagsBits } from "discord.js";
 import { parseJsonArray } from "../shared/json.js";
 import { SettingsService } from "../services/settings-service.js";
 
-export function isAdmin(interaction: ChatInputCommandInteraction, settings: SettingsService): boolean {
+export function isAdmin(
+  interaction: ChatInputCommandInteraction,
+  settings: SettingsService,
+  options: { adminAllowAll?: boolean } = {}
+): boolean {
   if (!interaction.guildId || !interaction.member) return false;
+  if (options.adminAllowAll) return true;
   const memberPermissions = interaction.memberPermissions;
   if (memberPermissions?.has(PermissionFlagsBits.Administrator)) return true;
 

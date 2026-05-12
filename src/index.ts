@@ -20,7 +20,7 @@ settings.bootstrapGuild({
 const client = new Client({
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildVoiceStates]
 });
-const handlers = new CommandHandlers(db, client);
+const handlers = new CommandHandlers(db, client, { adminAllowAll: config.adminAllowAll });
 const voiceRewards = new VoiceStateRewardTracker(db);
 const maintenance = new MaintenanceTasks(db, client, voiceRewards, config.guildId);
 
