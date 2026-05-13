@@ -19,6 +19,8 @@
 
 ソースチェックアウトを systemd の `WorkingDirectory` にしません。本番は `/tank/projects/apps/sakaba-master` から起動します。
 
+ローカルパスの `ainoobmenpg` はこのホスト上のディレクトリ名です。GitHub owner は `ainoobmanpg` で、綴りが異なります。
+
 ## 環境変数
 
 `.env` と本番envに置く値:
@@ -32,7 +34,7 @@
 | `APP_NAME` | 任意 | アプリ名。未指定時は `酒場のマスター`。 |
 | `BOT_DISPLAY_NAME` | 任意 | Bot表示名。未指定時は `酒場のマスター`。 |
 | `ADMIN_ROLE_IDS` | 任意 | 初期管理者ロールID。カンマ区切り。 |
-| `ADMIN_ALLOW_ALL` | 任意 | `true` または `1` で全員を管理者扱いにします。テスト時だけ使います。 |
+| `ADMIN_ALLOW_ALL` | 任意 | `true` または `1` で全員を管理者扱いにします。本番では初期復旧や一時救済だけに限定し、常用しません。 |
 | `LOG_CHANNEL_ID` | 任意 | 初期ログチャンネルID。DB設定が優先されます。 |
 
 `.env` は起動補助です。通貨名、ログチャンネル、管理者ロール、VC報酬、レンタルVC価格などの運用値はDB設定を優先します。
@@ -78,11 +80,11 @@ Bot権限:
 
 ```text
 /admin-config log-channel channel:#酒場のマスターログ reason:初期設定
-/admin-vc settings reason:初期設定 category:<カテゴリID>
+/admin-vc settings reason:初期設定 category:<カテゴリ>
 /admin-config admin-roles roles:<ロールID1>,<ロールID2> reason:初期設定
 ```
 
-`ADMIN_ALLOW_ALL=true` のまま実運用しません。初期確認後、実管理者ロールを設定して `ADMIN_ALLOW_ALL=false` に戻します。
+`ADMIN_ALLOW_ALL=true` のまま実運用しません。初期確認後、Snowflake形式の実管理者ロールを設定して `ADMIN_ALLOW_ALL=false` に戻します。
 
 ## ローカル確認
 
@@ -102,6 +104,8 @@ set +a
 pnpm build
 pnpm deploy-commands
 ```
+
+DBスキーマ変更を含む更新では、サービス起動時に `schema_migrations` が適用されます。実DBを扱う前に必ずバックアップを取り、起動ログで重大エラーがないことを確認します。
 
 成功時は登録されたコマンド数が表示されます。現在の実装では `14 commands deployed.` が期待値です。
 
@@ -186,7 +190,7 @@ WAL運用では、DBファイルだけでなく `-wal` と `-shm` の存在も�
 
 ### レンタルVC作成が失敗して返金される
 
-レンタルVCカテゴリでBotに `チャンネルの管理` があるか確認します。カテゴリIDは `/admin-vc settings category:<カテゴリID>` で設定します。
+レンタルVCカテゴリでBotに `チャンネルの管理` があるか確認します。カテゴリは `/admin-vc settings category:<カテゴリ>` で設定します。
 
 ### ログチャンネルへ送信されない
 
@@ -202,6 +206,8 @@ WAL運用では、DBファイルだけでなく `-wal` と `-shm` の存在も�
 - 対象ユーザーが財布または銀行凍結中ではない
 - 除外VC、除外ロールに該当していない
 - Botに `GuildVoiceStates` intent がある
+
+日次上限はJST 0:00区切りです。UTC日付ではなく日本時間の日付で `voice_reward_grants.window_key` が集計されます。
 
 ### 本番envを確認したい
 

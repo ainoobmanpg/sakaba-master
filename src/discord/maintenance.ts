@@ -11,6 +11,7 @@ export interface MaintenanceRunResult {
 
 export class MaintenanceTasks {
   private readonly rentals: RentalVoiceService;
+  private running = false;
 
   constructor(
     db: SqliteDatabase,
@@ -29,12 +30,20 @@ export class MaintenanceTasks {
   }
 
   async runOnce(now = new Date()): Promise<MaintenanceRunResult> {
-    const voiceRewardSessions = await this.processVoiceRewards();
-    const cleanup = await this.processRentalVoiceCleanup(now);
-    return {
-      ...cleanup,
-      voiceRewardSessions
-    };
+    if (this.running) {
+      return { expiredRentals: 0, emptyRentals: 0, voiceRewardSessions: 0 };
+    }
+    this.running = true;
+    try {
+      const voiceRewardSessions = await this.processVoiceRewards();
+      const cleanup = await this.processRentalVoiceCleanup(now);
+      return {
+        ...cleanup,
+        voiceRewardSessions
+      };
+    } finally {
+      this.running = false;
+    }
   }
 
   private async processVoiceRewards(): Promise<number> {

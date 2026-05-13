@@ -51,6 +51,34 @@ describe("voice reward service", () => {
     expect(economy.getBalance("guild", "alice").wallet).toBe(600);
   });
 
+  it("uses JST calendar days for the daily cap", () => {
+    const { economy, voice } = setup();
+    const sessionId = voice.startSession("guild", "alice", "voice");
+
+    expect(
+      voice.grantForEligibleSeconds({
+        guildId: "guild",
+        userId: "alice",
+        sessionId,
+        eligibleSeconds: 4 * 30 * 60,
+        context: eligibleContext,
+        at: new Date("2026-05-13T14:50:00.000Z")
+      })
+    ).toBe(600);
+    expect(
+      voice.grantForEligibleSeconds({
+        guildId: "guild",
+        userId: "alice",
+        sessionId,
+        eligibleSeconds: 5 * 30 * 60,
+        context: eligibleContext,
+        at: new Date("2026-05-13T15:10:00.000Z")
+      })
+    ).toBe(150);
+
+    expect(economy.getBalance("guild", "alice").wallet).toBe(750);
+  });
+
   it("does not grant for solo, AFK, muted, deafened, frozen, excluded channel, or excluded role", () => {
     const { db, economy, voice } = setup();
     const settings = new SettingsService(db);
@@ -97,6 +125,15 @@ describe("voice reward service", () => {
     const { voice } = setup();
     const sessionId = voice.startSession("guild", "alice", "voice");
     expect(voice.listActiveSessions("guild")).toEqual([{ id: sessionId, user_id: "alice", voice_channel_id: "voice" }]);
+  });
+
+  it("does not create duplicate active sessions for the same user", () => {
+    const { voice } = setup();
+    const firstSessionId = voice.startSession("guild", "alice", "voice");
+    const duplicateSessionId = voice.startSession("guild", "alice", "voice");
+
+    expect(duplicateSessionId).toBe(firstSessionId);
+    expect(voice.listActiveSessions("guild")).toEqual([{ id: firstSessionId, user_id: "alice", voice_channel_id: "voice" }]);
   });
 
   it("does not double count already rewarded time in the same session", () => {

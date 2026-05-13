@@ -42,14 +42,14 @@
 | `/admin-vc delete` | `id`, `reason` | レンタルVCを管理者削除として記録し、Discordチャンネル削除を試みます。 |
 | `/admin-vc extend` | `id`, `reason` | レンタルVCを管理者権限で延長します。延長価格は所有者の財布から支払われます。 |
 | `/admin-vc owner` | `id`, `user`, `reason` | レンタルVCの所有者を変更します。 |
-| `/admin-vc settings` | `reason`, `price?`, `duration?`, `extend-price?`, `extend-duration?`, `empty-delete?`, `category?` | レンタルVCの価格、期限、無人削除、作成カテゴリを更新します。 |
+| `/admin-vc settings` | `reason`, `price?`, `duration?`, `extend-price?`, `extend-duration?`, `empty-delete?`, `category?` | レンタルVCの価格、期限、無人削除、作成カテゴリを更新します。変更項目が0件の場合は拒否します。`category` はカテゴリチャンネルだけ指定できます。 |
 | `/admin-reward show` | なし | VC報酬設定を確認します。 |
-| `/admin-reward set` | `reason`, `interval?`, `amount?`, `daily-cap?` | VC報酬の間隔、報酬額、日次上限を更新します。 |
+| `/admin-reward set` | `reason`, `interval?`, `amount?`, `daily-cap?` | VC報酬の間隔、報酬額、日次上限を更新します。変更項目が0件の場合は拒否します。日次上限はJST 0:00区切りです。 |
 | `/admin-maintenance run` | `reason` | 期限切れ/無人レンタルVC削除とVC報酬チェックを手動実行します。 |
 | `/admin-config show` | なし | 通貨名、ログチャンネル、管理者ロール、`ADMIN_ALLOW_ALL` 状態を確認します。 |
 | `/admin-config currency` | `name`, `reason` | 通貨名を更新します。過去取引の `currency_name_snapshot` は変わりません。 |
 | `/admin-config log-channel` | `channel`, `reason` | 公開ログ送信先チャンネルを更新します。 |
-| `/admin-config admin-roles` | `roles`, `reason` | 管理者ロールID一覧をカンマ区切りの指定値で上書きします。 |
+| `/admin-config admin-roles` | `roles`, `reason` | 管理者ロールID一覧をカンマ区切りの指定値で上書きします。各IDは17から20桁のSnowflake形式が必要です。 |
 
 ## 運用確認の流れ
 
@@ -57,7 +57,7 @@
 
 1. `/admin-config show` で通貨名、ログチャンネル、管理者ロール、`ADMIN_ALLOW_ALL` を確認する。
 2. `/admin-reward show` でVC報酬設定を確認する。
-3. `/admin-vc settings category:<カテゴリID>` でレンタルVC作成カテゴリを設定する。
+3. `/admin-vc settings category:<カテゴリ>` でレンタルVC作成カテゴリを設定する。
 4. `/admin-balance grant` でテストユーザーに少額を付与する。
 5. `/balance`、`/pay`、`/bank deposit`、`/bank withdraw` を確認する。
 6. `/vc-rent`、`/vc-extend`、`/vc-delete` を確認する。

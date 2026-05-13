@@ -281,14 +281,16 @@ export class CommandHandlers {
     if (subcommand === "settings") {
       const reason = interaction.options.getString("reason", true);
       const before = this.settings.getRentalVoiceSettings(guildId);
-      this.settings.updateRentalVoiceSettings(guildId, {
+      const patch = {
         price_amount: interaction.options.getInteger("price") ?? undefined,
         duration_minutes: interaction.options.getInteger("duration") ?? undefined,
         extension_price_amount: interaction.options.getInteger("extend-price") ?? undefined,
         extension_duration_minutes: interaction.options.getInteger("extend-duration") ?? undefined,
         delete_when_empty_minutes: interaction.options.getInteger("empty-delete") ?? undefined,
-        category_id: interaction.options.getString("category") ?? undefined
-      });
+        category_id: this.getCategoryIdOption(interaction, "category") ?? undefined
+      };
+      this.assertHasPatch(patch, "変更項目を1つ以上指定してください。");
+      this.settings.updateRentalVoiceSettings(guildId, patch);
       const after = this.settings.getRentalVoiceSettings(guildId);
       this.economy.createAdminAudit({
         guildId,
@@ -328,11 +330,13 @@ export class CommandHandlers {
     }
     const reason = interaction.options.getString("reason", true);
     const before = this.settings.getVoiceRewardSettings(interaction.guildId as string);
-    this.settings.updateVoiceRewardSettings(interaction.guildId as string, {
+    const patch = {
       interval_minutes: interaction.options.getInteger("interval") ?? undefined,
       reward_amount: interaction.options.getInteger("amount") ?? undefined,
       cap_amount: interaction.options.getInteger("daily-cap") ?? undefined
-    });
+    };
+    this.assertHasPatch(patch, "変更項目を1つ以上指定してください。");
+    this.settings.updateVoiceRewardSettings(interaction.guildId as string, patch);
     const after = this.settings.getVoiceRewardSettings(interaction.guildId as string);
     this.economy.createAdminAudit({
       guildId: interaction.guildId as string,
@@ -421,6 +425,9 @@ export class CommandHandlers {
         .split(",")
         .map((role) => role.trim())
         .filter(Boolean);
+      if (roles.length === 0 || roles.some((roleId) => !this.isSnowflake(roleId))) {
+        throw new DomainError("管理者ロールIDは17から20桁のSnowflake IDをカンマ区切りで指定してください。", "invalid_admin_role_ids");
+      }
       const before = this.settings.getGuildSettings(interaction.guildId as string);
       this.settings.updateGuildSettings(interaction.guildId as string, {
         admin_role_ids_json: stringifyJson(roles)
@@ -578,5 +585,24 @@ export class CommandHandlers {
   private truncateText(message: string, maxLength: number): string {
     if (message.length <= maxLength) return message;
     return `${message.slice(0, Math.max(0, maxLength - 3))}...`;
+  }
+
+  private assertHasPatch(patch: Record<string, unknown>, message: string): void {
+    if (!Object.values(patch).some((value) => value !== undefined)) {
+      throw new DomainError(message, "empty_settings_patch");
+    }
+  }
+
+  private getCategoryIdOption(interaction: ChatInputCommandInteraction, name: string): string | null {
+    const channel = interaction.options.getChannel(name, false);
+    if (!channel) return null;
+    if (channel.type !== ChannelType.GuildCategory) {
+      throw new DomainError("カテゴリチャンネルだけ指定できます。", "invalid_category_channel");
+    }
+    return channel.id;
+  }
+
+  private isSnowflake(value: string): boolean {
+    return /^\d{17,20}$/.test(value);
   }
 }

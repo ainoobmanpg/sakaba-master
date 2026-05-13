@@ -1,4 +1,4 @@
-import { SlashCommandBuilder } from "discord.js";
+import { ChannelType, SlashCommandBuilder } from "discord.js";
 
 export const commandBuilders = [
   new SlashCommandBuilder().setName("balance").setDescription("自分の残高を確認します"),
@@ -181,7 +181,13 @@ export const commandBuilders = [
         .addIntegerOption((option) => option.setName("extend-price").setDescription("延長価格").setRequired(false).setMinValue(0))
         .addIntegerOption((option) => option.setName("extend-duration").setDescription("延長分数").setRequired(false).setMinValue(1))
         .addIntegerOption((option) => option.setName("empty-delete").setDescription("無人削除までの分数").setRequired(false).setMinValue(0))
-        .addStringOption((option) => option.setName("category").setDescription("カテゴリID").setRequired(false))
+        .addChannelOption((option) =>
+          option
+            .setName("category")
+            .setDescription("作成先カテゴリ")
+            .setRequired(false)
+            .addChannelTypes(ChannelType.GuildCategory)
+        )
     ),
   new SlashCommandBuilder()
     .setName("admin-reward")

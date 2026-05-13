@@ -11,6 +11,7 @@ src/
   deploy-commands.ts           ギルド向けスラッシュコマンド登録
   db/
     database.ts                better-sqlite3 初期化
+    migrations.ts              schema_migrations と段階的スキーマ更新
     schema.ts                  SQLiteスキーマ
     rows.ts                    DB行型
   discord/
@@ -34,19 +35,20 @@ src/
 ## 起動時の流れ
 
 1. `loadConfig()` が `.env` または本番envから必須値を読む。
-2. `openDatabase()` がSQLiteを開き、`applySchema()` でテーブルを作成する。
+2. `openDatabase()` がSQLiteを開き、`applySchema()` でテーブルを作成し、`applyMigrations()` で未適用マイグレーションを実行する。
 3. `SettingsService.bootstrapGuild()` が対象ギルドの初期設定行を作る。
 4. Discord client を作り、コマンドハンドラ、VC報酬トラッカー、メンテナンスタスクを組み立てる。
 5. `clientReady` 後に `MaintenanceTasks.start()` を開始する。
 
 ## DBとマイグレーション
 
-現状のスキーマ適用は `CREATE TABLE IF NOT EXISTS` です。既存テーブルのカラム変更やデータ移行を行うマイグレーション機構はまだありません。
+スキーマ適用は `CREATE TABLE IF NOT EXISTS` で初期テーブルをそろえた後、`schema_migrations` に未登録のマイグレーションを順番に実行します。
 
 運用上の意味:
 
 - 新規DBは起動時に作成できます。
-- 既存DBの構造変更は別タスクとしてバックアップ、dry-run、整合性検証を行います。
+- 既存DBは初期スキーマをbaseline扱いし、追加インデックスや制約をマイグレーションで適用します。
+- 残高や履歴の意味を変える構造変更は別タスクとしてバックアップ、dry-run、整合性検証を行います。
 - 手動SQLで残高を直接更新しません。残高変更はサービス層を通し、必ず履歴を残します。
 
 ## 重要な不変条件
@@ -57,6 +59,7 @@ src/
 - 通貨名は取引作成時点の `currency_name_snapshot` に保存します。
 - 取消、返金、補填は元履歴を消さず、新しい履歴として表現します。
 - Discord API へのログ送信やチャンネル削除に失敗しても、DB上の監査ログとイベントを正とします。
+- active なVC報酬セッションは `guild_id + user_id` ごとに1件だけです。
 
 ## 経済サービス
 
@@ -88,7 +91,7 @@ src/
 - 除外ロール
 - 対象VC/対象ロールが設定されていて条件を満たさない場合
 
-`VoiceRewardService` は `eligible_seconds` を積み上げ、設定間隔ごとの報酬と日次上限を計算します。付与時は `wallets`、`transactions`、`voice_reward_grants`、`voice_reward_sessions` を同一トランザクションで更新します。
+`VoiceRewardService` は `eligible_seconds` を積み上げ、設定間隔ごとの報酬とJST基準の日次上限を計算します。付与時は `wallets`、`transactions`、`voice_reward_grants`、`voice_reward_sessions` を同一トランザクションで更新します。
 
 ## レンタルVC
 
@@ -104,6 +107,8 @@ src/
 
 `rental_voice_channels.status` は履歴として残します。削除済み行を物理削除しません。
 
+`VoiceStateRewardTracker` はレンタルVCの在室状態も監視します。active なレンタルVCが空になったら `last_empty_at` を設定し、誰かが戻ったら解除します。
+
 ## メンテナンス
 
 `MaintenanceTasks.runOnce()` は次を処理し、手動実行時は件数を返します。
@@ -114,14 +119,18 @@ src/
 
 `/admin-maintenance run` はこの処理を手動で呼びます。定期処理の復旧補助であり、人工的に報酬を発生させるテスト専用コマンドではありません。
 
+`runOnce()` 実行中に次の実行が重なった場合、後続実行はスキップして件数0を返します。
+
 ## テスト方針
 
 | テスト | 対象 |
 | --- | --- |
 | `tests/economy.test.ts` | 残高、銀行、送金、凍結、監査ログ |
-| `tests/voice-reward.test.ts` | VC報酬条件、日次上限、checkpoint |
-| `tests/rental-voice.test.ts` | レンタルVC支払い、返金、延長、削除、メンテナンス |
+| `tests/voice-reward.test.ts` | VC報酬条件、JST日次上限、checkpoint |
+| `tests/rental-voice.test.ts` | レンタルVC支払い、返金、延長、削除、無人検知、メンテナンス |
 | `tests/permissions.test.ts` | 管理者判定、`ADMIN_ALLOW_ALL` |
 | `tests/discord-commands.test.ts` | コマンド名、subcommand、Discord option ordering |
+| `tests/admin-commands.test.ts` | 管理者コマンド入力検証 |
+| `tests/database-migrations.test.ts` | 新規DB/既存DB想定のマイグレーション |
 
 コマンド定義を変更した場合は、`tests/discord-commands.test.ts` に期待するコマンドやsubcommandを追加し、required option ordering の検証を維持します。

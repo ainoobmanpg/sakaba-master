@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Client } from "discord.js";
 import { openMemoryDatabase } from "../src/db/database.js";
 import { MaintenanceTasks } from "../src/discord/maintenance.js";
-import type { VoiceStateRewardTracker } from "../src/discord/voice-state-rewards.js";
+import { VoiceStateRewardTracker } from "../src/discord/voice-state-rewards.js";
 import { EconomyService } from "../src/services/economy-service.js";
 import { RentalVoiceService } from "../src/services/rental-voice-service.js";
 import { SettingsService } from "../src/services/settings-service.js";
@@ -143,4 +143,73 @@ describe("rental voice service", () => {
     expect(rentals.getRental(expired.id).status).toBe("expired");
     expect(rentals.getRental(empty.id).status).toBe("empty_deleted");
   });
+
+  it("skips overlapping maintenance runs", async () => {
+    const { db } = setup();
+    let release!: () => void;
+    const started = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const client = {
+      guilds: { fetch: async () => ({ id: "guild" }) },
+      channels: { fetch: async () => null }
+    } as unknown as Client;
+    const voiceRewards = {
+      processGuild: async () => {
+        await started;
+        return 1;
+      }
+    } as unknown as VoiceStateRewardTracker;
+    const maintenance = new MaintenanceTasks(db, client, voiceRewards, "guild");
+
+    const first = maintenance.runOnce(new Date("2026-05-13T00:00:00.000Z"));
+    await expect(maintenance.runOnce(new Date("2026-05-13T00:00:00.000Z"))).resolves.toEqual({
+      expiredRentals: 0,
+      emptyRentals: 0,
+      voiceRewardSessions: 0
+    });
+    release();
+    await expect(first).resolves.toEqual({ expiredRentals: 0, emptyRentals: 0, voiceRewardSessions: 1 });
+  });
+
+  it("updates rental VC empty timestamps from voiceStateUpdate", () => {
+    const { db, rentals } = setup();
+    const rental = rentals.startCreationPayment("guild", "alice", "作業部屋");
+    rentals.completeCreation(rental.id, "channel-1", new Date("2026-05-13T00:00:00.000Z"));
+    const tracker = new VoiceStateRewardTracker(db);
+
+    tracker.handle(voiceState({ channelId: null, memberCount: 0 }), voiceState({ channelId: "channel-1", memberCount: 1 }));
+    expect(rentals.getRental(rental.id).last_empty_at).toBeNull();
+
+    tracker.handle(voiceState({ channelId: "channel-1", memberCount: 0 }), voiceState({ channelId: null, memberCount: 0 }));
+    expect(rentals.getRental(rental.id).last_empty_at).not.toBeNull();
+
+    tracker.handle(voiceState({ channelId: null, memberCount: 0 }), voiceState({ channelId: "channel-1", memberCount: 1 }));
+    expect(rentals.getRental(rental.id).last_empty_at).toBeNull();
+  });
 });
+
+function voiceState(input: { channelId: string | null; memberCount: number }) {
+  const channel = input.channelId
+    ? {
+        members: {
+          filter: () => ({ size: input.memberCount })
+        }
+      }
+    : null;
+  return {
+    id: "alice",
+    guild: { id: "guild", afkChannelId: null },
+    channelId: input.channelId,
+    channel,
+    selfMute: false,
+    selfDeaf: false,
+    member: {
+      roles: {
+        cache: {
+          map: () => []
+        }
+      }
+    }
+  } as never;
+}

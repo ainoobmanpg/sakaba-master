@@ -1,7 +1,7 @@
 import type { SqliteDatabase } from "../db/database.js";
 import { DomainError } from "../shared/errors.js";
 import { parseJsonArray } from "../shared/json.js";
-import { dayKey, nowIso } from "../shared/time.js";
+import { jstDayKey, nowIso } from "../shared/time.js";
 import { EconomyService } from "./economy-service.js";
 import { SettingsService } from "./settings-service.js";
 
@@ -25,6 +25,21 @@ export class VoiceRewardService {
 
   startSession(guildId: string, userId: string, voiceChannelId: string): number {
     const now = nowIso();
+    const active = this.db
+      .prepare(
+        `SELECT id, voice_channel_id
+         FROM voice_reward_sessions
+         WHERE guild_id = ? AND user_id = ? AND status = 'active'
+         ORDER BY id DESC
+         LIMIT 1`
+      )
+      .get(guildId, userId) as { id: number; voice_channel_id: string } | undefined;
+    if (active?.voice_channel_id === voiceChannelId) {
+      return active.id;
+    }
+    if (active) {
+      this.endSession(active.id);
+    }
     const result = this.db
       .prepare(
         `INSERT INTO voice_reward_sessions (
@@ -162,7 +177,7 @@ export class VoiceRewardService {
     const rawAmount = Math.max(0, earnedTotal - session.rewarded_amount);
     if (rawAmount <= 0) return 0;
 
-    const windowKey = dayKey(input.at ?? new Date());
+    const windowKey = jstDayKey(input.at ?? new Date());
     const alreadyGranted = this.sumGranted(input.guildId, input.userId, windowKey);
     const amount = Math.max(0, Math.min(rawAmount, settings.cap_amount - alreadyGranted));
     if (amount <= 0) return 0;

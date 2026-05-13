@@ -1,15 +1,20 @@
 import type { Guild, VoiceState } from "discord.js";
 import type { SqliteDatabase } from "../db/database.js";
+import { RentalVoiceService } from "../services/rental-voice-service.js";
 import { VoiceRewardService } from "../services/voice-reward-service.js";
 
 export class VoiceStateRewardTracker {
   private readonly rewards: VoiceRewardService;
+  private readonly rentals: RentalVoiceService;
 
   constructor(db: SqliteDatabase) {
     this.rewards = new VoiceRewardService(db);
+    this.rentals = new RentalVoiceService(db);
   }
 
   handle(oldState: VoiceState, newState: VoiceState): void {
+    this.handleRentalVoiceEmptiness(oldState, newState);
+
     const guildId = newState.guild.id;
     const userId = newState.id;
     const oldChannelId = oldState.channelId;
@@ -85,4 +90,28 @@ export class VoiceStateRewardTracker {
     this.rewards.endSession(session.id);
   }
 
+  private handleRentalVoiceEmptiness(oldState: VoiceState, newState: VoiceState): void {
+    const channelIds = new Set([oldState.channelId, newState.channelId].filter((channelId): channelId is string => Boolean(channelId)));
+    for (const channelId of channelIds) {
+      const channel = channelId === newState.channelId ? newState.channel : oldState.channel;
+      const nonBotMemberCount = this.countNonBotMembers(channel, {
+        excludeUserId: channelId === oldState.channelId && oldState.channelId !== newState.channelId ? oldState.id : null,
+        includeUserId: channelId === newState.channelId && oldState.channelId !== newState.channelId ? newState.id : null,
+        includeUserIsBot: newState.member?.user?.bot ?? false
+      });
+      this.rentals.syncChannelEmptiness(newState.guild.id, channelId, nonBotMemberCount);
+    }
+  }
+
+  private countNonBotMembers(
+    channel: VoiceState["channel"],
+    options: { excludeUserId: string | null; includeUserId: string | null; includeUserIsBot: boolean }
+  ): number {
+    const members = channel?.members;
+    let count = members?.filter((member) => !member.user.bot && member.id !== options.excludeUserId).size ?? 0;
+    if (options.includeUserId && !options.includeUserIsBot && typeof members?.has === "function" && !members.has(options.includeUserId)) {
+      count += 1;
+    }
+    return count;
+  }
 }

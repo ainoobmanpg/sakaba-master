@@ -209,6 +209,20 @@ export class RentalVoiceService {
       .run(emptySince?.toISOString() ?? null, nowIso(), rentalVoiceChannelId);
   }
 
+  syncChannelEmptiness(guildId: string, channelId: string, nonBotMemberCount: number, checkedAt = new Date()): RentalVoiceChannelRow | null {
+    const rental = this.getActiveRentalByChannel(guildId, channelId);
+    if (!rental) return null;
+    if (nonBotMemberCount === 0 && !rental.last_empty_at) {
+      this.markEmptySince(rental.id, checkedAt);
+      return this.getRental(rental.id);
+    }
+    if (nonBotMemberCount > 0 && rental.last_empty_at) {
+      this.markEmptySince(rental.id, null);
+      return this.getRental(rental.id);
+    }
+    return rental;
+  }
+
   deleteExpired(now = new Date()): number {
     const rows = this.listExpired(now);
     for (const row of rows) {
@@ -273,6 +287,13 @@ export class RentalVoiceService {
       throw new DomainError("レンタルVCが見つかりません。", "rental_not_found");
     }
     return rental;
+  }
+
+  getActiveRentalByChannel(guildId: string, channelId: string): RentalVoiceChannelRow | null {
+    const row = this.db
+      .prepare("SELECT * FROM rental_voice_channels WHERE guild_id = ? AND channel_id = ? AND status = 'active'")
+      .get(guildId, channelId) as RentalVoiceChannelRow | undefined;
+    return row ?? null;
   }
 
   private createEvent(
