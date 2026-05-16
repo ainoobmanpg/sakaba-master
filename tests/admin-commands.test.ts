@@ -2,6 +2,8 @@ import { ChannelType } from "discord.js";
 import { describe, expect, it } from "vitest";
 import { openMemoryDatabase } from "../src/db/database.js";
 import { CommandHandlers } from "../src/discord/handlers.js";
+import { EconomyService } from "../src/services/economy-service.js";
+import { RentalVoiceService } from "../src/services/rental-voice-service.js";
 import { SettingsService } from "../src/services/settings-service.js";
 
 describe("admin command input validation", () => {
@@ -50,6 +52,59 @@ describe("admin command input validation", () => {
 
     expect(new SettingsService(db).getRentalVoiceSettings("guild").category_id).toBe("123456789012345678");
   });
+
+  it("formats transaction and audit histories with Japanese labels", async () => {
+    const { db, handlers } = setup();
+    const economy = new EconomyService(db);
+    economy.adminAdjust({
+      guildId: "guild",
+      targetUserId: "alice",
+      actorUserId: "admin",
+      account: "wallet",
+      mode: "grant",
+      amount: 100,
+      reason: "補填"
+    });
+
+    const transactions = interaction("admin-history", "transactions", {
+      integers: { limit: 10 },
+      users: { user: { id: "alice", username: "alice" } }
+    });
+    await handlers.handle(transactions as never);
+    expect(transactions.replyContent).toContain("残高付与（admin_grant）");
+    expect(transactions.replyContent).toContain("100ゴールド");
+
+    const audit = interaction("admin-history", "audit", { integers: { limit: 10 } });
+    await handlers.handle(audit as never);
+    expect(audit.replyContent).toContain("残高付与（admin_grant）");
+    expect(audit.replyContent).toContain("実行者: admin / 対象者: alice");
+    expect(audit.replyContent).toContain("変更前:");
+    expect(audit.replyContent).toContain("残高");
+    expect(audit.replyContent).not.toContain("actor:");
+    expect(audit.replyContent).not.toContain("before:");
+  });
+
+  it("formats rental VC list and detail with Japanese labels", async () => {
+    const { db, handlers } = setup();
+    const rentals = new RentalVoiceService(db);
+    const rental = rentals.startCreationPayment("guild", "alice", "作業部屋");
+    const activeRental = rentals.completeCreation(rental.id, "voice-1", new Date("2026-05-16T00:00:00.000Z"));
+    rentals.markEmptySince(activeRental.id, new Date("2026-05-16T00:30:00.000Z"));
+
+    const list = interaction("admin-vc", "list", {});
+    await handlers.handle(list as never);
+    expect(list.replyContent).toContain("所有者: alice");
+    expect(list.replyContent).toContain("チャンネル: voice-1");
+    expect(list.replyContent).toContain("状態: 利用中（active）");
+    expect(list.replyContent).toContain("無人になった時刻:");
+    expect(list.replyContent).not.toContain("owner:");
+    expect(list.replyContent).not.toContain("emptySince");
+
+    const show = interaction("admin-vc", "show", { integers: { id: rental.id } });
+    await handlers.handle(show as never);
+    expect(show.replyContent).toContain("状態: 利用中（active）");
+    expect(show.replyContent).toContain("作成支払い方式: 作成時支払い（create_payment）");
+  });
 });
 
 function setup() {
@@ -71,6 +126,7 @@ function interaction(
     strings?: Record<string, string>;
     integers?: Record<string, number>;
     channels?: Record<string, { id: string; type: ChannelType }>;
+    users?: Record<string, { id: string; username: string }>;
   }
 ) {
   const commandInteraction = {
@@ -92,6 +148,11 @@ function interaction(
       getInteger: (name: string, required?: boolean) => {
         const value = values.integers?.[name] ?? null;
         if (required && value === null) throw new Error(`missing integer ${name}`);
+        return value;
+      },
+      getUser: (name: string, required?: boolean) => {
+        const value = values.users?.[name] ?? null;
+        if (required && value === null) throw new Error(`missing user ${name}`);
         return value;
       },
       getChannel: (name: string, required?: boolean) => {

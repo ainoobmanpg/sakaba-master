@@ -1,0 +1,850 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>酒場のマスター 手動テスト項目書</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f6f5f2;
+        --paper: #ffffff;
+        --ink: #22252a;
+        --muted: #667085;
+        --line: #d7dce2;
+        --soft: #eef3f7;
+        --accent: #176b87;
+        --accent-soft: #e4f3f7;
+        --warn: #8a4b00;
+        --warn-soft: #fff4df;
+        --danger: #9a291e;
+        --danger-soft: #fff0ee;
+        --ok: #166534;
+        --ok-soft: #edf7ed;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family:
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+        line-height: 1.65;
+      }
+
+      main {
+        width: min(1180px, calc(100% - 32px));
+        margin: 28px auto 64px;
+      }
+
+      header,
+      section {
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 24px;
+        margin-block: 16px;
+      }
+
+      h1,
+      h2,
+      h3 {
+        line-height: 1.3;
+        margin: 0;
+      }
+
+      h1 {
+        font-size: 1.9rem;
+      }
+
+      h2 {
+        margin-bottom: 14px;
+        font-size: 1.35rem;
+        border-bottom: 2px solid var(--soft);
+        padding-bottom: 8px;
+      }
+
+      h3 {
+        margin-top: 20px;
+        margin-bottom: 8px;
+        font-size: 1.05rem;
+      }
+
+      p {
+        margin: 8px 0;
+      }
+
+      code {
+        border: 1px solid #d9e1e8;
+        border-radius: 5px;
+        background: #f7f9fb;
+        padding: 0.1em 0.35em;
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        font-size: 0.94em;
+      }
+
+      .lead {
+        color: var(--muted);
+        max-width: 72rem;
+      }
+
+      .meta-grid,
+      .field-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 16px;
+      }
+
+      .meta,
+      .field,
+      .note,
+      .criteria {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fbfcfd;
+        padding: 12px;
+      }
+
+      .meta span,
+      .field label {
+        display: block;
+        color: var(--muted);
+        font-size: 0.86rem;
+      }
+
+      .meta strong {
+        display: block;
+        margin-top: 2px;
+        overflow-wrap: anywhere;
+      }
+
+      input[type="text"],
+      textarea {
+        width: 100%;
+        border: 1px solid #c8d0d8;
+        border-radius: 6px;
+        padding: 8px 10px;
+        color: var(--ink);
+        font: inherit;
+      }
+
+      textarea {
+        min-height: 84px;
+        resize: vertical;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 12px;
+        table-layout: fixed;
+      }
+
+      th,
+      td {
+        border: 1px solid var(--line);
+        padding: 10px;
+        vertical-align: top;
+        text-align: left;
+      }
+
+      th {
+        background: var(--soft);
+        font-weight: 700;
+      }
+
+      td.check {
+        width: 52px;
+        text-align: center;
+      }
+
+      td.id {
+        width: 84px;
+        color: var(--muted);
+        font-weight: 700;
+      }
+
+      .command {
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        font-size: 0.93rem;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      .tag {
+        display: inline-block;
+        border-radius: 999px;
+        padding: 2px 8px;
+        font-size: 0.78rem;
+        font-weight: 700;
+      }
+
+      .tag.required {
+        color: var(--danger);
+        background: var(--danger-soft);
+      }
+
+      .tag.optional {
+        color: var(--accent);
+        background: var(--accent-soft);
+      }
+
+      .tag.safe {
+        color: var(--ok);
+        background: var(--ok-soft);
+      }
+
+      .note {
+        background: var(--accent-soft);
+        border-color: #b7dfe8;
+      }
+
+      .warning {
+        background: var(--warn-soft);
+        border-color: #f0ca88;
+        color: var(--warn);
+      }
+
+      .danger {
+        background: var(--danger-soft);
+        border-color: #f1beb8;
+        color: var(--danger);
+      }
+
+      .criteria {
+        background: var(--ok-soft);
+        border-color: #badfbd;
+      }
+
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 16px;
+      }
+
+      button {
+        border: 1px solid #0f5d75;
+        border-radius: 6px;
+        background: var(--accent);
+        color: #fff;
+        cursor: pointer;
+        font: inherit;
+        font-weight: 700;
+        padding: 8px 12px;
+      }
+
+      button.secondary {
+        background: #fff;
+        color: var(--accent);
+      }
+
+      ul {
+        margin: 8px 0 0;
+        padding-left: 1.4rem;
+      }
+
+      @media (max-width: 760px) {
+        main {
+          width: min(100% - 20px, 1180px);
+          margin-top: 12px;
+        }
+
+        header,
+        section {
+          padding: 16px;
+        }
+
+        .meta-grid,
+        .field-grid {
+          grid-template-columns: 1fr;
+        }
+
+        table,
+        tbody,
+        tr,
+        th,
+        td {
+          display: block;
+          width: 100%;
+        }
+
+        thead {
+          display: none;
+        }
+
+        tr {
+          border: 1px solid var(--line);
+          margin-bottom: 12px;
+        }
+
+        td {
+          border: 0;
+          border-bottom: 1px solid var(--line);
+        }
+
+        td:last-child {
+          border-bottom: 0;
+        }
+
+        td.check,
+        td.id {
+          width: 100%;
+          text-align: left;
+        }
+      }
+
+      @media print {
+        body {
+          background: #fff;
+        }
+
+        main {
+          width: 100%;
+          margin: 0;
+        }
+
+        header,
+        section {
+          break-inside: avoid;
+          border-color: #aaa;
+          margin-block: 10px;
+        }
+
+        .toolbar {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>酒場のマスター 手動テスト項目書</h1>
+        <p class="lead">
+          Discord上で人間が実行する前提の確認表です。通貨残高、管理者操作、ログ、VC報酬、レンタルVCを小さな値で確認し、
+          監査ログが残ることを重視します。
+        </p>
+        <div class="meta-grid">
+          <div class="meta">
+            <span>対象ギルドID</span>
+            <strong>1495000455812616382</strong>
+          </div>
+          <div class="meta">
+            <span>対象Bot</span>
+            <strong>酒場のマスター</strong>
+          </div>
+          <div class="meta">
+            <span>確認日</span>
+            <strong><input data-store="test-date" type="text" placeholder="例: 2026-05-16" /></strong>
+          </div>
+          <div class="meta">
+            <span>テスト担当</span>
+            <strong><input data-store="tester-name" type="text" placeholder="担当者名" /></strong>
+          </div>
+        </div>
+        <div class="toolbar">
+          <button type="button" onclick="window.print()">印刷</button>
+          <button type="button" class="secondary" data-reset-checks>チェックをリセット</button>
+          <button type="button" class="secondary" data-reset-fields>入力欄をリセット</button>
+        </div>
+      </header>
+
+      <section>
+        <h2>0. テスト前の入力欄</h2>
+        <p>実行前に、Discord上の対象を記録してください。Snowflake IDは必要な場合だけ記録します。</p>
+        <div class="field-grid">
+          <div class="field">
+            <label for="admin-user">管理者テストユーザー</label>
+            <input id="admin-user" data-store="admin-user" type="text" placeholder="@ユーザー名 または user_id" />
+          </div>
+          <div class="field">
+            <label for="member-user">一般テストユーザー</label>
+            <input id="member-user" data-store="member-user" type="text" placeholder="@ユーザー名 または user_id" />
+          </div>
+          <div class="field">
+            <label for="log-channel">ログチャンネル</label>
+            <input id="log-channel" data-store="log-channel" type="text" placeholder="#酒場のマスターログ" />
+          </div>
+          <div class="field">
+            <label for="admin-channel">管理用チャンネル</label>
+            <input id="admin-channel" data-store="admin-channel" type="text" placeholder="#酒場のマスター管理" />
+          </div>
+          <div class="field">
+            <label for="reward-vc">VC報酬テスト用VC</label>
+            <input id="reward-vc" data-store="reward-vc" type="text" placeholder="酒場VC" />
+          </div>
+          <div class="field">
+            <label for="rental-category">レンタルVC作成先カテゴリ</label>
+            <input id="rental-category" data-store="rental-category" type="text" placeholder="カテゴリ名" />
+          </div>
+          <div class="field">
+            <label for="admin-role">管理者ロールID</label>
+            <input id="admin-role" data-store="admin-role" type="text" placeholder="17から20桁のロールID" />
+          </div>
+          <div class="field">
+            <label for="rental-id">作成したレンタルVC番号</label>
+            <input id="rental-id" data-store="rental-id" type="text" placeholder="/admin-vc list で確認" />
+          </div>
+        </div>
+        <div class="note warning" style="margin-top: 14px">
+          <strong>注意:</strong>
+          現在のテスト環境で一時管理モード（<code>ADMIN_ALLOW_ALL=true</code>）の場合、全員が管理者コマンドを使えます。
+          テスト終了後は管理者ロールを設定し、環境変数を <code>ADMIN_ALLOW_ALL=false</code> に戻してBotを再起動する前提で扱ってください。
+        </div>
+      </section>
+
+      <section>
+        <h2>1. 事前確認</h2>
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 52px">完了</th>
+              <th style="width: 84px">ID</th>
+              <th>項目</th>
+              <th>操作</th>
+              <th>期待結果</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="P-01" /></td>
+              <td class="id">P-01</td>
+              <td>Botの参加とオンライン状態</td>
+              <td>対象サーバーでBotが参加済み、オンラインまたは稼働中であることを確認する。</td>
+              <td>Botが見える。コマンド入力欄で <code>/balance</code> などが候補に出る。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="P-02" /></td>
+              <td class="id">P-02</td>
+              <td>コマンド登録状態</td>
+              <td class="command">/admin-config show</td>
+              <td>本人だけに見える返信で、通貨名、ログチャンネル、管理者ロール、一時管理モードが表示される。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="P-03" /></td>
+              <td class="id">P-03</td>
+              <td>ログチャンネル設定</td>
+              <td class="command">/admin-config log-channel channel:&lt;ログチャンネル&gt; reason:手動テスト初期設定</td>
+              <td>本人だけに見える設定成功の返信があり、以降の公開ログが指定チャンネルに送られる。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="P-04" /></td>
+              <td class="id">P-04</td>
+              <td>レンタルVCカテゴリ設定</td>
+              <td class="command">/admin-vc settings reason:手動テスト初期設定 category:&lt;レンタルVC作成先カテゴリ&gt;</td>
+              <td>本人だけに見える設定成功の返信がある。Botにカテゴリ上のチャンネル管理権限がある。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="P-05" /></td>
+              <td class="id">P-05</td>
+              <td>VC報酬設定の記録</td>
+              <td class="command">/admin-reward show</td>
+              <td>現在の間隔、報酬額、日次上限を記録する。短縮テスト後に戻すために使う。</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>2. 経済、銀行、送金</h2>
+        <div class="note">
+          金額は小さくします。監査性確認のため、理由には <code>手動テスト</code> を含めてください。
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>完了</th>
+              <th>ID</th>
+              <th>項目</th>
+              <th>操作</th>
+              <th>期待結果</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="E-01" /></td>
+              <td class="id">E-01</td>
+              <td>財布への付与</td>
+              <td class="command">/admin-balance grant user:&lt;管理者テストユーザー&gt; account:wallet amount:1000 reason:手動テスト付与</td>
+              <td>付与成功。管理者操作結果は本人だけに見える。監査ログに 残高付与（<code>admin_grant</code>）が残る。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="E-02" /></td>
+              <td class="id">E-02</td>
+              <td>残高確認</td>
+              <td class="command">/balance</td>
+              <td>財布残高と銀行残高が本人だけに見える返信で表示される。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="E-03" /></td>
+              <td class="id">E-03</td>
+              <td>銀行預入</td>
+              <td class="command">/bank deposit amount:200</td>
+              <td>財布が200減り、銀行が200増える。取引履歴に 銀行預け入れ（<code>bank_deposit</code>）が残る。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="E-04" /></td>
+              <td class="id">E-04</td>
+              <td>銀行引出</td>
+              <td class="command">/bank withdraw amount:50</td>
+              <td>銀行が50減り、財布が50増える。取引履歴に 銀行引き出し（<code>bank_withdraw</code>）が残る。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="E-05" /></td>
+              <td class="id">E-05</td>
+              <td>一般ユーザーへの送金</td>
+              <td class="command">/pay user:&lt;一般テストユーザー&gt; amount:100 reason:手動テスト送金</td>
+              <td>送金成功。送金者には本人だけに見える返信、ログチャンネルには公開ログが出る。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="E-06" /></td>
+              <td class="id">E-06</td>
+              <td>自己送金の拒否</td>
+              <td class="command">/pay user:&lt;自分&gt; amount:1 reason:手動テスト自己送金</td>
+              <td>日本語エラーで拒否される。残高は変わらない。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="E-07" /></td>
+              <td class="id">E-07</td>
+              <td>残高不足の拒否</td>
+              <td class="command">/pay user:&lt;一般テストユーザー&gt; amount:&lt;現在の財布残高より大きい金額&gt; reason:手動テスト残高不足</td>
+              <td>日本語エラーで拒否される。残高は変わらない。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="E-08" /></td>
+              <td class="id">E-08</td>
+              <td>ユーザー履歴</td>
+              <td class="command">/history</td>
+              <td>自分に関係する取引だけが本人だけに見える返信で表示される。</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>3. 凍結と管理者履歴</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>完了</th>
+              <th>ID</th>
+              <th>項目</th>
+              <th>操作</th>
+              <th>期待結果</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="F-01" /></td>
+              <td class="id">F-01</td>
+              <td>財布凍結</td>
+              <td class="command">/admin-freeze freeze user:&lt;一般テストユーザー&gt; target:wallet reason:手動テスト財布凍結</td>
+              <td>凍結成功。管理者操作監査ログに記録される。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="F-02" /></td>
+              <td class="id">F-02</td>
+              <td>凍結状態確認</td>
+              <td class="command">/admin-freeze status user:&lt;一般テストユーザー&gt;</td>
+              <td>財布が凍結中、理由が <code>手動テスト財布凍結</code> と表示される。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="F-03" /></td>
+              <td class="id">F-03</td>
+              <td>凍結中操作の拒否</td>
+              <td class="command">凍結されたユーザーで /pay または /bank deposit を実行する。</td>
+              <td>凍結中のため日本語エラーで拒否される。必要な操作権限がない場合はスキップ可。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="F-04" /></td>
+              <td class="id">F-04</td>
+              <td>凍結解除</td>
+              <td class="command">/admin-freeze unfreeze user:&lt;一般テストユーザー&gt; target:wallet reason:手動テスト凍結解除</td>
+              <td>解除成功。以後、通常の経済操作が可能になる。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="F-05" /></td>
+              <td class="id">F-05</td>
+              <td>取引履歴の管理者検索</td>
+              <td class="command">/admin-history transactions user:&lt;管理者テストユーザー&gt; limit:10</td>
+              <td>付与、銀行移動、送金などの履歴が表示される。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="F-06" /></td>
+              <td class="id">F-06</td>
+              <td>監査ログの管理者検索</td>
+              <td class="command">/admin-history audit limit:10</td>
+              <td>残高付与、凍結、設定変更などの管理者操作が表示される。</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>4. レンタルVC</h2>
+        <div class="note warning">
+          この章はDiscordサーバー上にVCを作成・削除します。テスト用カテゴリで実行し、作成されたVC IDを記録してください。
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>完了</th>
+              <th>ID</th>
+              <th>項目</th>
+              <th>操作</th>
+              <th>期待結果</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="R-01" /></td>
+              <td class="id">R-01</td>
+              <td>レンタルVC作成</td>
+              <td class="command">/vc-rent name:手動テストVC</td>
+              <td>指定カテゴリにVCが作成される。取引履歴に レンタルVC作成支払い（<code>rental_voice_purchase</code>）が残る。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="R-02" /></td>
+              <td class="id">R-02</td>
+              <td>レンタルVC一覧</td>
+              <td class="command">/admin-vc list</td>
+              <td>作成したVCが 利用中（<code>active</code>）として表示される。表示されたVC番号を入力欄へ記録する。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="R-03" /></td>
+              <td class="id">R-03</td>
+              <td>レンタルVC詳細</td>
+              <td class="command">/admin-vc show id:&lt;レンタルVC ID&gt;</td>
+              <td>所有者、Discordチャンネル、期限、状態が表示される。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="R-04" /></td>
+              <td class="id">R-04</td>
+              <td>レンタルVC延長</td>
+              <td class="command">/vc-extend id:&lt;レンタルVC ID&gt;</td>
+              <td>期限が延長される。取引履歴に レンタルVC延長支払い（<code>rental_voice_extend</code>）が残る。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="R-05" /></td>
+              <td class="id">R-05</td>
+              <td>所有者削除</td>
+              <td class="command">/vc-delete id:&lt;レンタルVC ID&gt;</td>
+              <td>VCが削除扱いになる。Discordチャンネル削除が試行され、VC履歴に 所有者による削除（<code>owner_deleted</code>）が残る。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="R-06" /></td>
+              <td class="id">R-06</td>
+              <td>削除後の確認</td>
+              <td class="command">/admin-vc show id:&lt;レンタルVC ID&gt;</td>
+              <td>状態が削除系になっている。履歴行は物理削除されていない。</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>5. VC報酬</h2>
+        <div class="note warning">
+          短時間で確認する場合は一時的に報酬間隔を短くします。必ず元の設定を記録し、テスト後に戻してください。
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>完了</th>
+              <th>ID</th>
+              <th>項目</th>
+              <th>操作</th>
+              <th>期待結果</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="V-01" /></td>
+              <td class="id">V-01</td>
+              <td>元設定の記録</td>
+              <td class="command">/admin-reward show</td>
+              <td>現在の <code>interval</code>、<code>amount</code>、<code>daily-cap</code> を記録する。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="V-02" /></td>
+              <td class="id">V-02</td>
+              <td>短縮設定</td>
+              <td class="command">/admin-reward set reason:手動テスト短縮 interval:1 amount:10 daily-cap:20</td>
+              <td>設定成功。監査ログに設定変更が残る。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="V-03" /></td>
+              <td class="id">V-03</td>
+              <td>対象VCへ参加</td>
+              <td class="command">テストユーザー2人以上でVCに参加し、self mute / self deaf を解除したまま70から90秒待つ。</td>
+              <td>1人VCではないため報酬対象になる。AFKチャンネルではないこと。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="V-04" /></td>
+              <td class="id">V-04</td>
+              <td>メンテナンス手動実行</td>
+              <td class="command">/admin-maintenance run reason:手動テストVC報酬確認</td>
+              <td>VC報酬チェックが実行される。定期処理ですでに付与済みの場合もある。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="V-05" /></td>
+              <td class="id">V-05</td>
+              <td>報酬付与確認</td>
+              <td class="command">/balance
+/history</td>
+              <td>財布残高が増え、履歴に VC報酬（<code>voice_reward</code>）が表示される。日次上限を超えない。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="V-06" /></td>
+              <td class="id">V-06</td>
+              <td>1人VCまたはミュート除外</td>
+              <td class="command">1人だけでVCに残る、またはself mute状態で70秒待ってから /admin-maintenance run を実行する。</td>
+              <td>追加報酬が発生しない。条件外として扱われる。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="V-07" /></td>
+              <td class="id">V-07</td>
+              <td>報酬設定の復元</td>
+              <td class="command">/admin-reward set reason:手動テスト設定復元 interval:&lt;元の間隔&gt; amount:&lt;元の報酬額&gt; daily-cap:&lt;元の日次上限&gt;</td>
+              <td>元の設定に戻る。復元操作も監査ログに残る。</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>6. ログ、監査、後片付け</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>完了</th>
+              <th>ID</th>
+              <th>項目</th>
+              <th>操作</th>
+              <th>期待結果</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="C-01" /></td>
+              <td class="id">C-01</td>
+              <td>公開ログ確認</td>
+              <td>ログチャンネルを確認する。</td>
+              <td>送金、レンタルVC作成など公開ログ対象のメッセージが出ている。失敗してもコマンド本体はDB監査を正とする。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="C-02" /></td>
+              <td class="id">C-02</td>
+              <td>監査ログ最終確認</td>
+              <td class="command">/admin-history audit limit:20</td>
+              <td>設定変更、残高操作、凍結、復元操作が確認できる。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="C-03" /></td>
+              <td class="id">C-03</td>
+              <td>残存レンタルVC確認</td>
+              <td class="command">/admin-vc list</td>
+              <td>不要なテストVCが残っていない。残っている場合は <code>/admin-vc delete</code> で削除する。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="C-04" /></td>
+              <td class="id">C-04</td>
+              <td>凍結解除漏れ確認</td>
+              <td class="command">/admin-freeze status user:&lt;一般テストユーザー&gt;</td>
+              <td>テストで凍結したユーザーが解除済みである。</td>
+            </tr>
+            <tr>
+              <td class="check"><input type="checkbox" data-check="C-05" /></td>
+              <td class="id">C-05</td>
+              <td>管理者権限の整理</td>
+              <td class="command">/admin-config admin-roles roles:&lt;管理者ロールID&gt; reason:手動テスト後管理者ロール設定</td>
+              <td>管理者ロールが設定される。一時管理モード（<code>ADMIN_ALLOW_ALL=true</code>）の場合は、別途envをfalseにして再起動する。</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>7. 合格基準</h2>
+        <div class="criteria">
+          <ul>
+            <li>ユーザー向け返信、個人残高、履歴、管理者操作結果が原則として本人または管理者だけに見える返信で返る。</li>
+            <li>残高が負数にならず、残高不足、自己送金、凍結中操作が日本語エラーで拒否される。</li>
+            <li>通貨残高に影響する操作が取引履歴に残る。</li>
+            <li>管理者操作と設定変更が監査ログに残る。</li>
+            <li>レンタルVCの作成、延長、削除がDiscord上の状態とDB上の状態で追える。</li>
+            <li>VC報酬が対象条件で付与され、対象外条件では付与されない。</li>
+            <li>ログチャンネル未設定や送信失敗があっても、DB監査ログを正として復旧確認できる。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section>
+        <h2>8. 障害メモ</h2>
+        <div class="field-grid">
+          <div class="field">
+            <label for="failed-items">失敗した項目ID</label>
+            <input id="failed-items" data-store="failed-items" type="text" placeholder="例: R-01, V-05" />
+          </div>
+          <div class="field">
+            <label for="log-time">発生時刻</label>
+            <input id="log-time" data-store="log-time" type="text" placeholder="例: 2026-05-16 21:30 JST" />
+          </div>
+        </div>
+        <div class="field" style="margin-top: 12px">
+          <label for="notes">観測内容、エラーメッセージ、再現手順</label>
+          <textarea id="notes" data-store="notes" placeholder="Discord上の表示、実行したコマンド、期待と違った点を記録"></textarea>
+        </div>
+        <div class="note danger" style="margin-top: 14px">
+          <strong>記録禁止:</strong>
+          Botトークン、envファイル全文、個人情報、実DBの機微情報はここに貼らないでください。
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const prefix = "sakaba-master-manual-test:";
+
+      for (const checkbox of document.querySelectorAll("[data-check]")) {
+        const key = prefix + "check:" + checkbox.dataset.check;
+        checkbox.checked = localStorage.getItem(key) === "true";
+        checkbox.addEventListener("change", () => {
+          localStorage.setItem(key, String(checkbox.checked));
+        });
+      }
+
+      for (const field of document.querySelectorAll("[data-store]")) {
+        const key = prefix + "field:" + field.dataset.store;
+        const stored = localStorage.getItem(key);
+        if (stored !== null) field.value = stored;
+        field.addEventListener("input", () => {
+          localStorage.setItem(key, field.value);
+        });
+      }
+
+      document.querySelector("[data-reset-checks]").addEventListener("click", () => {
+        for (const checkbox of document.querySelectorAll("[data-check]")) {
+          checkbox.checked = false;
+          localStorage.removeItem(prefix + "check:" + checkbox.dataset.check);
+        }
+      });
+
+      document.querySelector("[data-reset-fields]").addEventListener("click", () => {
+        for (const field of document.querySelectorAll("[data-store]")) {
+          field.value = "";
+          localStorage.removeItem(prefix + "field:" + field.dataset.store);
+        }
+      });
+    </script>
+  </body>
+</html>

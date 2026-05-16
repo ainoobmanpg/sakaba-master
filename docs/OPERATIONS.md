@@ -8,8 +8,8 @@
 
 | 用途 | パス |
 | --- | --- |
-| ソースチェックアウト | `/tank/nas/github/ainoobmenpg/sakaba-master` |
-| 本番アプリ | `/tank/projects/apps/sakaba-master` |
+| ソースチェックアウト | `/tank/nas/github/dev/ainoobmenpg/sakaba-master` |
+| 本番アプリ | `/tank/projects/prod/sakaba-master` |
 | 本番envディレクトリ | `/etc/sakaba-master` |
 | 本番envファイル | `/etc/sakaba-master/sakaba-master.env` |
 | 本番SQLiteディレクトリ | `/var/lib/sakaba-master` |
@@ -17,7 +17,7 @@
 | systemd unit | `/etc/systemd/system/sakaba-master.service` |
 | service名 | `sakaba-master.service` |
 
-ソースチェックアウトを systemd の `WorkingDirectory` にしません。本番は `/tank/projects/apps/sakaba-master` から起動します。
+ソースチェックアウトを systemd の `WorkingDirectory` にしません。本番は `/tank/projects/prod/sakaba-master` から起動します。
 
 ローカルパスの `ainoobmenpg` はこのホスト上のディレクトリ名です。GitHub owner は `ainoobmanpg` で、綴りが異なります。
 
@@ -114,7 +114,7 @@ DBスキーマ変更を含む更新では、サービス起動時に `schema_mig
 ソースチェックアウトで検証してから、コミット、プッシュ、本番チェックアウトのfast-forwardを行います。
 
 ```bash
-cd /tank/nas/github/ainoobmenpg/sakaba-master
+cd /tank/nas/github/dev/ainoobmenpg/sakaba-master
 git status --short --branch
 pnpm install --frozen-lockfile
 pnpm typecheck
@@ -129,7 +129,7 @@ git push origin main
 本番チェックアウト:
 
 ```bash
-cd /tank/projects/apps/sakaba-master
+cd /tank/projects/prod/sakaba-master
 git status --short --branch
 git fetch origin main
 git pull --ff-only origin main
@@ -166,7 +166,7 @@ test -f /var/lib/sakaba-master/sakaba-master.sqlite
 期待値:
 
 - service が `active`
-- `WorkingDirectory=/tank/projects/apps/sakaba-master`
+- `WorkingDirectory=/tank/projects/prod/sakaba-master`
 - `ExecStart` が `node dist/index.js`
 - ログに Discord ready が出ている
 - SQLite DB が `/var/lib/sakaba-master` にある

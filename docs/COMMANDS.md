@@ -5,11 +5,12 @@
 ## 共通ルール
 
 - コマンド名は英語、表示文言は日本語です。
-- 個人残高、履歴、管理者操作結果は ephemeral で返します。
-- 管理者コマンドは、DB設定の管理者ロール、Discordの管理者権限、または一時的な `ADMIN_ALLOW_ALL=true` で許可されます。
+- 個人残高、履歴、管理者操作結果は、本人または管理者だけに見える返信（ephemeral）で返します。
+- 管理者コマンドは、DB設定の管理者ロール、Discordの管理者権限、または一時管理モード（`ADMIN_ALLOW_ALL=true`）で許可されます。
 - 管理者が状態を変更する操作には `reason` が必須です。
-- 通貨残高に影響する操作は `transactions` に記録します。
-- 管理者操作は `admin_audit_logs` に記録します。
+- 通貨残高に影響する操作は、取引履歴（`transactions`）に記録します。
+- 管理者操作は、管理者操作ログ（`admin_audit_logs`）に記録します。
+- 履歴や調査用の表示では、例として `送金（transfer）` のように日本語名と内部コードを併記します。
 
 ## ユーザー向け
 
@@ -37,8 +38,8 @@
 | `/admin-freeze status` | `user` | 財布と銀行の凍結状態、凍結理由を確認します。 |
 | `/admin-history transactions` | `user`, `limit?` | 対象ユーザーに関係する取引履歴を確認します。 |
 | `/admin-history audit` | `user?`, `limit?` | 管理者操作ログを確認します。`user` 指定時は操作者または対象者で絞り込みます。 |
-| `/admin-vc list` | なし | レンタルVC一覧を確認します。active/deleted 系の状態も表示します。 |
-| `/admin-vc show` | `id` | レンタルVCの所有者、DiscordチャンネルID、期限、ステータス、無人判定時刻を確認します。 |
+| `/admin-vc list` | なし | レンタルVC一覧を確認します。`利用中（active）` など、日本語名と内部コードを併記します。 |
+| `/admin-vc show` | `id` | レンタルVCの所有者、Discordチャンネル、期限、状態、無人になった時刻を確認します。 |
 | `/admin-vc delete` | `id`, `reason` | レンタルVCを管理者削除として記録し、Discordチャンネル削除を試みます。 |
 | `/admin-vc extend` | `id`, `reason` | レンタルVCを管理者権限で延長します。延長価格は所有者の財布から支払われます。 |
 | `/admin-vc owner` | `id`, `user`, `reason` | レンタルVCの所有者を変更します。 |
@@ -46,8 +47,8 @@
 | `/admin-reward show` | なし | VC報酬設定を確認します。 |
 | `/admin-reward set` | `reason`, `interval?`, `amount?`, `daily-cap?` | VC報酬の間隔、報酬額、日次上限を更新します。変更項目が0件の場合は拒否します。日次上限はJST 0:00区切りです。 |
 | `/admin-maintenance run` | `reason` | 期限切れ/無人レンタルVC削除とVC報酬チェックを手動実行します。 |
-| `/admin-config show` | なし | 通貨名、ログチャンネル、管理者ロール、`ADMIN_ALLOW_ALL` 状態を確認します。 |
-| `/admin-config currency` | `name`, `reason` | 通貨名を更新します。過去取引の `currency_name_snapshot` は変わりません。 |
+| `/admin-config show` | なし | 通貨名、ログチャンネル、管理者ロール、一時管理モードを確認します。 |
+| `/admin-config currency` | `name`, `reason` | 通貨名を更新します。過去の取引履歴に保存済みの通貨名（`currency_name_snapshot`）は変わりません。 |
 | `/admin-config log-channel` | `channel`, `reason` | 公開ログ送信先チャンネルを更新します。 |
 | `/admin-config admin-roles` | `roles`, `reason` | 管理者ロールID一覧をカンマ区切りの指定値で上書きします。各IDは17から20桁のSnowflake形式が必要です。 |
 
@@ -55,7 +56,7 @@
 
 初期設定後は次の順で確認します。
 
-1. `/admin-config show` で通貨名、ログチャンネル、管理者ロール、`ADMIN_ALLOW_ALL` を確認する。
+1. `/admin-config show` で通貨名、ログチャンネル、管理者ロール、一時管理モードを確認する。
 2. `/admin-reward show` でVC報酬設定を確認する。
 3. `/admin-vc settings category:<カテゴリ>` でレンタルVC作成カテゴリを設定する。
 4. `/admin-balance grant` でテストユーザーに少額を付与する。

@@ -10,6 +10,7 @@ Discordサーバー内の経済、銀行、送金、VC報酬、レンタルVCを
 - [コマンドリファレンス](docs/COMMANDS.md): ユーザー向け、管理者向けスラッシュコマンドの一覧です。
 - [運用手順](docs/OPERATIONS.md): 環境変数、Discord権限、チャンネル準備、デプロイ、復旧確認の手順です。
 - [内部設計メモ](docs/ARCHITECTURE.md): ソース構成、DB、サービス層の責務、重要な不変条件です。
+- [自動テストと自動確認](docs/AUTOMATED_TESTING.md): 手動確認を減らすための自動チェック手順です。
 
 ## 技術スタック
 
@@ -52,9 +53,12 @@ pnpm deploy-commands
 pnpm typecheck
 pnpm test
 pnpm build
+pnpm smoke-test
 ```
 
-テストには Discord コマンド定義の形状検証が含まれます。required option が optional option より後ろに来ると Discord API 登録で失敗するため、`tests/discord-commands.test.ts` で検知します。
+`pnpm smoke-test` はDiscordへ接続せず、主な操作の流れをローカルで確認します。結果は「成功/失敗/注意/未実施」で表示され、必要に応じてHTMLレポートも作れます。
+
+テストには Discord コマンド定義の形状検証が含まれます。必須項目が任意項目より後ろに来ると Discord API 登録で失敗するため、`tests/discord-commands.test.ts` で検知します。
 
 ## 本番運用
 

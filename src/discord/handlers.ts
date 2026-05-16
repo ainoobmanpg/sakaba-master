@@ -15,6 +15,133 @@ type MaintenanceRunner = {
   runOnce(now?: Date): Promise<MaintenanceRunResult>;
 };
 
+const TRANSACTION_TYPE_LABELS: Record<string, string> = {
+  transfer: "送金",
+  bank_deposit: "銀行預け入れ",
+  bank_withdraw: "銀行引き出し",
+  admin_grant: "残高付与",
+  admin_deduct: "残高減算",
+  admin_set: "残高上書き",
+  voice_reward: "VC報酬",
+  rental_voice_purchase: "レンタルVC作成支払い",
+  rental_voice_extend: "レンタルVC延長支払い",
+  refund: "返金",
+  compensation: "補填",
+  migration_import: "移行取り込み",
+  freeze_adjustment: "凍結調整"
+};
+
+const ADMIN_ACTION_LABELS: Record<string, string> = {
+  ...TRANSACTION_TYPE_LABELS,
+  admin_freeze: "凍結",
+  admin_unfreeze: "凍結解除",
+  admin_vc_extend: "レンタルVC管理者延長",
+  admin_vc_owner_change: "レンタルVC所有者変更",
+  admin_vc_settings: "レンタルVC設定変更",
+  admin_vc_delete: "レンタルVC管理者削除",
+  admin_reward_config: "VC報酬設定変更",
+  admin_maintenance_run: "メンテナンス手動実行",
+  admin_config_currency: "通貨名変更",
+  admin_config_log_channel: "ログチャンネル設定",
+  admin_config_admin_roles: "管理者ロール設定"
+};
+
+const RENTAL_STATUS_LABELS: Record<string, string> = {
+  payment_created: "支払い済み・作成準備中",
+  active: "利用中",
+  channel_create_failed: "チャンネル作成失敗",
+  owner_deleted: "所有者による削除",
+  admin_deleted: "管理者による削除",
+  expired: "期限切れ",
+  empty_deleted: "無人による削除",
+  ended: "終了",
+  reward_calculated: "報酬計算済み"
+};
+
+const RENTAL_EVENT_LABELS: Record<string, string> = {
+  payment_created: "支払い記録",
+  channel_created: "チャンネル作成",
+  refund_created: "返金",
+  extended: "延長",
+  owner_deleted: "所有者による削除",
+  admin_deleted: "管理者による削除",
+  expired: "期限切れ",
+  empty_deleted: "無人による削除",
+  owner_changed: "所有者変更"
+};
+
+const PURCHASE_MODE_LABELS: Record<string, string> = {
+  create_payment: "作成時支払い"
+};
+
+const CAP_WINDOW_LABELS: Record<string, string> = {
+  daily: "1日ごと"
+};
+
+const DISPLAY_KEY_LABELS: Record<string, string> = {
+  id: "ID",
+  guild_id: "サーバーID",
+  user_id: "ユーザーID",
+  owner_user_id: "所有者",
+  ownerUserId: "所有者",
+  actor_user_id: "実行者ID",
+  target_user_id: "対象者ID",
+  beforeOwnerUserId: "変更前の所有者",
+  afterOwnerUserId: "変更後の所有者",
+  rentalVoiceChannelId: "レンタルVC番号",
+  channel_id: "チャンネル",
+  channelId: "チャンネル",
+  name: "名前",
+  purchase_mode: "支払い方式",
+  started_at: "開始日時",
+  expires_at: "期限",
+  expiresAt: "期限",
+  last_empty_at: "無人になった時刻",
+  status: "状態",
+  type: "種別",
+  action: "操作",
+  created_transaction_id: "作成取引番号",
+  created_at: "作成日時",
+  updated_at: "更新日時",
+  wallet: "財布残高",
+  bank: "銀行残高",
+  balance: "残高",
+  is_frozen: "凍結中",
+  freeze_reason: "凍結理由",
+  walletFrozen: "財布凍結中",
+  bankFrozen: "銀行凍結中",
+  price: "価格",
+  price_amount: "作成価格",
+  duration_minutes: "利用時間(分)",
+  extension_price_amount: "延長価格",
+  extension_duration_minutes: "延長時間(分)",
+  delete_when_empty_minutes: "無人削除まで(分)",
+  category_id: "カテゴリID",
+  interval_minutes: "間隔(分)",
+  reward_amount: "報酬額",
+  cap_amount: "日次上限",
+  cap_window: "上限単位",
+  eligible_channel_ids_json: "対象VC",
+  excluded_channel_ids_json: "除外VC",
+  eligible_role_ids_json: "対象ロール",
+  excluded_role_ids_json: "除外ロール",
+  reason: "理由",
+  expiredRentals: "期限切れVC削除数",
+  emptyRentals: "無人VC削除数",
+  voiceRewardSessions: "VC報酬チェック対象セッション数"
+};
+
+const DISPLAY_VALUE_LABELS: Record<string, string> = {
+  wallet: "財布",
+  bank: "銀行",
+  all: "全体",
+  user_command: "ユーザーコマンド",
+  admin_command: "管理者コマンド",
+  discord_api_failure: "Discord連携失敗",
+  rental_voice_channel: "レンタルVC",
+  voice_reward_session: "VC報酬セッション"
+};
+
 export class CommandHandlers {
   private readonly economy: EconomyService;
   private readonly rentals: RentalVoiceService;
@@ -157,7 +284,7 @@ export class CommandHandlers {
       await interaction.followUp({ content: "VC作成に失敗したため返金しました。", ephemeral: true });
       return;
     }
-    await interaction.followUp({ content: `レンタルVCを作成しました。ID: ${activeRentalId}`, ephemeral: true });
+    await interaction.followUp({ content: `レンタルVCを作成しました。VC番号: #${activeRentalId}`, ephemeral: true });
     await sendLog(await this.getLogChannel(guildId), `${interaction.user.username} がレンタルVC「${name}」を作成しました。`);
   }
 
@@ -449,12 +576,12 @@ export class CommandHandlers {
     await replyEphemeral(
       interaction,
       [
-        `APP: ${settings.app_name}`,
-        `BOT: ${settings.bot_display_name}`,
+        `アプリ名: ${settings.app_name}`,
+        `表示名: ${settings.bot_display_name}`,
         `通貨: ${settings.currency_name}`,
         `ログチャンネル: ${settings.log_channel_id ?? "未設定"}`,
         `管理者ロール: ${this.formatIdList(adminRoleIds, "未設定")}`,
-        `ADMIN_ALLOW_ALL: ${this.options.adminAllowAll ? "有効" : "無効"}`
+        `一時管理モード: ${this.options.adminAllowAll ? "有効" : "無効"}`
       ].join("\n")
     );
   }
@@ -486,9 +613,15 @@ export class CommandHandlers {
     }
   }
 
-  private formatTransactions(rows: Array<{ id: number; type: string; amount: number; created_at: string }>): string {
+  private formatTransactions(
+    rows: Array<{ id: number; type: string; amount: number; currency_name_snapshot?: string; created_at: string }>
+  ): string {
     if (rows.length === 0) return "履歴はありません。";
-    return rows.map((row) => `#${row.id} ${row.type} ${row.amount} (${row.created_at})`).join("\n");
+    return this.truncateMessage(
+      rows
+        .map((row) => `取引番号 #${row.id}: ${this.formatTransactionType(row.type)} / 金額: ${row.amount}${row.currency_name_snapshot ?? ""} / 日時: ${row.created_at}`)
+        .join("\n")
+    );
   }
 
   private formatAuditLogs(rows: AdminAuditLogRow[]): string {
@@ -497,12 +630,12 @@ export class CommandHandlers {
       rows
         .map((row) =>
           [
-            `#${row.id} ${row.action} (${row.created_at})`,
-            `actor: ${row.actor_user_id}${row.target_user_id ? ` / target: ${row.target_user_id}` : ""}`,
-            `reason: ${row.reason}`,
-            `before: ${this.compactJson(row.before_json)}`,
-            `after: ${this.compactJson(row.after_json)}`,
-            `details: ${this.compactJson(row.details_json)}`
+            `操作番号 #${row.id}: ${this.formatAdminAction(row.action)} / 日時: ${row.created_at}`,
+            `実行者: ${row.actor_user_id}${row.target_user_id ? ` / 対象者: ${row.target_user_id}` : ""}`,
+            `理由: ${row.reason}`,
+            `変更前: ${this.compactJson(row.before_json)}`,
+            `変更後: ${this.compactJson(row.after_json)}`,
+            `詳細: ${this.compactJson(row.details_json)}`
           ].join("\n")
         )
         .join("\n\n")
@@ -515,9 +648,11 @@ export class CommandHandlers {
       rows
         .map(
           (row) =>
-            `#${row.id} ${row.name} / owner: ${row.owner_user_id} / channel: ${row.channel_id ?? "未作成"} / status: ${
-              row.status
-            } / expires: ${row.expires_at ?? "未設定"} / emptySince: ${row.last_empty_at ?? "なし"}`
+            `VC番号 #${row.id}: ${row.name} / 所有者: ${row.owner_user_id} / チャンネル: ${
+              row.channel_id ?? "未作成"
+            } / 状態: ${this.formatRentalStatus(row.status)} / 期限: ${
+              row.expires_at ?? "未設定"
+            } / 無人になった時刻: ${row.last_empty_at ?? "なし"}`
         )
         .join("\n")
     );
@@ -525,16 +660,16 @@ export class CommandHandlers {
 
   private formatRentalDetail(row: RentalVoiceChannelRow): string {
     return [
-      `ID: ${row.id}`,
+      `VC番号: #${row.id}`,
       `名前: ${row.name}`,
       `所有者: ${row.owner_user_id}`,
-      `DiscordチャンネルID: ${row.channel_id ?? "未作成"}`,
+      `Discordチャンネル: ${row.channel_id ?? "未作成"}`,
       `期限: ${row.expires_at ?? "未設定"}`,
-      `ステータス: ${row.status}`,
-      `無人判定時刻: ${row.last_empty_at ?? "なし"}`,
-      `作成支払い方式: ${row.purchase_mode}`,
+      `状態: ${this.formatRentalStatus(row.status)}`,
+      `無人になった時刻: ${row.last_empty_at ?? "なし"}`,
+      `作成支払い方式: ${this.formatPurchaseMode(row.purchase_mode)}`,
       `開始: ${row.started_at ?? "未開始"}`,
-      `作成取引ID: ${row.created_transaction_id ?? "なし"}`
+      `作成取引番号: ${row.created_transaction_id ? `#${row.created_transaction_id}` : "なし"}`
     ].join("\n");
   }
 
@@ -543,7 +678,7 @@ export class CommandHandlers {
       `間隔: ${settings.interval_minutes}分`,
       `報酬額: ${settings.reward_amount}`,
       `日次上限: ${settings.cap_amount}`,
-      `上限単位: ${settings.cap_window}`,
+      `上限単位: ${this.formatCapWindow(settings.cap_window)}`,
       `対象VC: ${this.formatIdList(parseJsonArray(settings.eligible_channel_ids_json), "全VC")}`,
       `除外VC: ${this.formatIdList(parseJsonArray(settings.excluded_channel_ids_json), "なし")}`,
       `対象ロール: ${this.formatIdList(parseJsonArray(settings.eligible_role_ids_json), "全ロール")}`,
@@ -553,10 +688,36 @@ export class CommandHandlers {
 
   private compactJson(json: string): string {
     try {
-      return this.truncateText(JSON.stringify(this.sanitizeJsonValue(JSON.parse(json) as unknown)), 240);
+      const value = this.localizeJsonValue(this.sanitizeJsonValue(JSON.parse(json) as unknown));
+      if (this.isEmptyObject(value)) return "なし";
+      return this.truncateText(JSON.stringify(value), 240);
     } catch {
       return this.truncateText(json, 240);
     }
+  }
+
+  private formatTransactionType(type: string): string {
+    return this.labelWithCode(TRANSACTION_TYPE_LABELS[type] ?? "未登録の取引", type);
+  }
+
+  private formatAdminAction(action: string): string {
+    return this.labelWithCode(ADMIN_ACTION_LABELS[action] ?? "未登録の管理操作", action);
+  }
+
+  private formatRentalStatus(status: string): string {
+    return this.labelWithCode(RENTAL_STATUS_LABELS[status] ?? "未登録の状態", status);
+  }
+
+  private formatRentalEvent(type: string): string {
+    return this.labelWithCode(RENTAL_EVENT_LABELS[type] ?? "未登録のVC履歴", type);
+  }
+
+  private formatPurchaseMode(mode: string): string {
+    return this.labelWithCode(PURCHASE_MODE_LABELS[mode] ?? "未登録の支払い方式", mode);
+  }
+
+  private formatCapWindow(capWindow: string): string {
+    return this.labelWithCode(CAP_WINDOW_LABELS[capWindow] ?? "未登録の上限単位", capWindow);
   }
 
   private sanitizeJsonValue(value: unknown): unknown {
@@ -574,8 +735,54 @@ export class CommandHandlers {
     return value;
   }
 
+  private localizeJsonValue(value: unknown, key?: string): unknown {
+    if (Array.isArray(value)) {
+      return value.map((item) => this.localizeJsonValue(item));
+    }
+    if (value && typeof value === "object") {
+      return Object.fromEntries(
+        Object.entries(value as Record<string, unknown>).map(([entryKey, item]) => [
+          DISPLAY_KEY_LABELS[entryKey] ?? entryKey,
+          this.localizeJsonValue(item, entryKey)
+        ])
+      );
+    }
+    if (typeof value === "string") {
+      if (key === "type") return TRANSACTION_TYPE_LABELS[value] ? this.formatTransactionType(value) : this.formatRentalEvent(value);
+      if (key === "action") return this.formatAdminAction(value);
+      if (key === "status") return this.formatRentalStatus(value);
+      if (key === "purchase_mode") return this.formatPurchaseMode(value);
+      if (key === "cap_window") return this.formatCapWindow(value);
+      return (
+        DISPLAY_VALUE_LABELS[value] ??
+        (TRANSACTION_TYPE_LABELS[value] ? this.formatTransactionType(value) : undefined) ??
+        (ADMIN_ACTION_LABELS[value] ? this.formatAdminAction(value) : undefined) ??
+        (RENTAL_STATUS_LABELS[value] ? this.formatRentalStatus(value) : undefined) ??
+        (RENTAL_EVENT_LABELS[value] ? this.formatRentalEvent(value) : undefined) ??
+        (PURCHASE_MODE_LABELS[value] ? this.formatPurchaseMode(value) : undefined) ??
+        (CAP_WINDOW_LABELS[value] ? this.formatCapWindow(value) : undefined) ??
+        value
+      );
+    }
+    if (typeof value === "boolean") {
+      return value ? "はい" : "いいえ";
+    }
+    if (typeof value === "number" && key === "is_frozen") {
+      return value === 1 ? "はい" : "いいえ";
+    }
+    return value;
+  }
+
+  private labelWithCode(label: string, code: string): string {
+    return `${label}（${code}）`;
+  }
+
   private formatIdList(ids: string[], emptyText: string): string {
     return ids.length > 0 ? ids.join(", ") : emptyText;
+  }
+
+  private isEmptyObject(value: unknown): boolean {
+    return Boolean(value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0);
   }
 
   private truncateMessage(message: string): string {
