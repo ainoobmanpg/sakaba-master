@@ -198,7 +198,7 @@ export class SettingsService {
         patch.extension_price_amount ?? current.extension_price_amount,
         patch.extension_duration_minutes ?? current.extension_duration_minutes,
         patch.delete_when_empty_minutes ?? current.delete_when_empty_minutes,
-        patch.category_id ?? current.category_id,
+        patch.category_id !== undefined ? patch.category_id : current.category_id,
         nowIso(),
         guildId
       );

@@ -89,7 +89,7 @@ pnpm db-migrate -- --database /var/lib/sakaba-master/sakaba-master.sqlite --dry-
 pnpm db-migrate -- --database /tmp/sakaba-master.sqlite --apply --i-understand-this-writes-db
 ```
 
-CLI自体の回帰確認は `tests/db-migrate.test.ts` で行います。dry-runがDBを書き換えないこと、applyがバックアップとレポートを作ること、確認フラグなしでは書き込まないこと、レポートへ秘密情報やチャンネル/ロールID、絶対DBパスを出さないことを検証します。
+CLI自体の回帰確認は `tests/db-migrate.test.ts` で行います。dry-runがDBを書き換えないこと、applyがバックアップとレポートを作ること、確認フラグなしでは書き込まないこと、サービス稼働中扱いのapplyを明示フラグなしで拒否すること、レポートへ秘密情報やチャンネル/ロールID、絶対DBパスを出さないことを検証します。
 
 ## 手動チェックとの関係
 
@@ -108,3 +108,17 @@ CLI自体の回帰確認は `tests/db-migrate.test.ts` で行います。dry-run
 - `pnpm smoke-test` はローカルのインメモリDBだけを使います。
 - `pnpm smoke-test:live` は実Discordと実DBを読み取りますが、Discordチャンネル作成、メッセージ送信、残高変更、DB書き込みは行いません。
 - `pnpm deploy-commands`、Bot再起動、systemd操作、本番DB変更は別操作です。明示的な合意なしに実行しません。
+
+## CI
+
+GitHub Actions のCIでは、pushとpull requestで次を実行します。
+
+1. `pnpm install --frozen-lockfile`
+2. `pnpm typecheck`
+3. `pnpm test`
+4. `pnpm build`
+5. `pnpm smoke-test`
+6. 一時SQLite DBに対する `pnpm db-migrate -- --dry-run`
+7. 同じ一時SQLite DBに対する `pnpm db-migrate -- --apply --i-understand-this-writes-db`
+
+CIのDB移行確認は一時DBだけを使い、本番DB、実Discord、本番envには触れません。

@@ -32,3 +32,16 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      - name: Smoke test
+        run: pnpm smoke-test
+
+      - name: DB migrate check
+        run: |
+          tmpdir="$(mktemp -d)"
+          database="$tmpdir/sakaba-master.sqlite"
+          reports="$tmpdir/reports"
+          backups="$tmpdir/backups"
+          DB_PATH="$database" node --input-type=module -e "import { openDatabase } from './dist/db/database.js'; const db = openDatabase(process.env.DB_PATH); db.close();"
+          pnpm db-migrate -- --database "$database" --dry-run --reports-dir "$reports" --backup-dir "$backups"
+          pnpm db-migrate -- --database "$database" --apply --i-understand-this-writes-db --reports-dir "$reports" --backup-dir "$backups"

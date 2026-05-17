@@ -116,6 +116,15 @@ Bot権限:
 /admin-config admin-roles roles:<ロールID1>,<ロールID2> reason:初期設定
 ```
 
+レンタルVCカテゴリを一時的に使わない、または削除済みカテゴリIDを外す場合は、DBを直接編集せずに次で解除します。
+
+```text
+/admin-vc settings-show
+/admin-vc settings-clear field:category reason:カテゴリ設定解除
+```
+
+`settings-show` で設定済みカテゴリを取得できない警告が出る場合は、カテゴリ削除済みまたはBot権限不足の可能性があります。
+
 `ADMIN_ALLOW_ALL=true` のまま実運用しません。初期確認後、Snowflake形式の実管理者ロールを設定して `ADMIN_ALLOW_ALL=false` に戻します。
 
 本番起動時に `NODE_ENV=production` かつ `ADMIN_ALLOW_ALL=true` の場合、Botは起動ログへ強い警告を出します。これは起動を止めるものではありませんが、初期確認や復旧の一時状態として扱い、通常運用前に次を確認してください。
@@ -199,11 +208,13 @@ DBスキーマ変更を含む更新では、実DBを扱う前に `db-migrate` �
 pnpm db-migrate -- --database /var/lib/sakaba-master/sakaba-master.sqlite --dry-run
 ```
 
-適用する場合だけ、明示フラグを両方指定します。`db-migrate` はバックアップ、前後スナップショット、比較レポートを作成してからマイグレーションを適用します。systemd停止や再起動は自動実行しません。
+適用する場合だけ、明示フラグを両方指定します。`db-migrate` はバックアップ、前後スナップショット、比較レポートを作成してからマイグレーションを適用します。systemd停止や再起動は自動実行しません。本番DBらしい `/var/lib/sakaba-master/` 配下へ `--apply` する場合は、`sakaba-master.service` が `active` なら停止して失敗します。
 
 ```bash
 pnpm db-migrate -- --database /var/lib/sakaba-master/sakaba-master.sqlite --apply --i-understand-this-writes-db
 ```
+
+稼働中applyを理解して例外的に進める場合だけ、追加で `--allow-running-service` を指定します。通常は先に `sudo systemctl stop sakaba-master.service` と `systemctl is-active sakaba-master.service` で停止を確認します。
 
 サービス起動時にも `schema_migrations` は適用されますが、本番更新では先に上記手順でバックアップと差分確認を残します。起動後はログで重大エラーがないことを確認します。
 
@@ -230,6 +241,18 @@ git add <変更ファイル>
 git commit
 git push origin main
 ```
+
+依存関係更新はDependabot PRを入口にします。npm/pnpm依存とGitHub Actionsは週次で確認されます。更新PRでは通常のCIに加えて、必要に応じて次を手元で確認します。
+
+```bash
+pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm test
+pnpm smoke-test
+pnpm db-migrate -- --database /tmp/sakaba-master.sqlite --dry-run
+```
+
+セキュリティ更新を本番へ反映する場合も、Botトークンやenv全文は共有せず、通常の本番更新手順と同じく検証済みコミットだけを反映します。
 
 本番チェックアウト:
 
@@ -269,6 +292,7 @@ sudo systemctl restart sakaba-master.service
 
 - `systemctl is-active sakaba-master.service` が `active` です。
 - `journalctl` に Discord ready が出ています。
+- 再起動前のプロセスに `shutdown signal received` と `graceful shutdown complete` が出ています。
 - 失敗した場合は、env全文ではなく、サービス状態とエラー行だけを共有します。
 
 ## 検証

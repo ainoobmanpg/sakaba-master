@@ -188,6 +188,20 @@ export const commandBuilders = [
             .setRequired(false)
             .addChannelTypes(ChannelType.GuildCategory)
         )
+    )
+    .addSubcommand((subcommand) => subcommand.setName("settings-show").setDescription("レンタルVC設定を確認します"))
+    .addSubcommand((subcommand) =>
+      subcommand
+        .setName("settings-clear")
+        .setDescription("レンタルVC設定の一部を解除します")
+        .addStringOption((option) =>
+          option
+            .setName("field")
+            .setDescription("解除する設定")
+            .setRequired(true)
+            .addChoices({ name: "作成カテゴリ", value: "category" })
+        )
+        .addStringOption((option) => option.setName("reason").setDescription("理由").setRequired(true))
     ),
   new SlashCommandBuilder()
     .setName("admin-reward")

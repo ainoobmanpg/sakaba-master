@@ -44,6 +44,8 @@
 | `/admin-vc extend` | `id`, `reason` | レンタルVCを管理者権限で延長します。延長価格は所有者の財布から支払われます。 |
 | `/admin-vc owner` | `id`, `user`, `reason` | レンタルVCの所有者を変更します。 |
 | `/admin-vc settings` | `reason`, `price?`, `duration?`, `extend-price?`, `extend-duration?`, `empty-delete?`, `category?` | レンタルVCの価格、期限、無人削除、作成カテゴリを更新します。変更項目が0件の場合は拒否します。`category` はカテゴリチャンネルだけ指定できます。 |
+| `/admin-vc settings-show` | なし | レンタルVC設定を確認します。設定済みカテゴリを取得できない場合は、削除済みまたは権限不足の可能性を表示します。 |
+| `/admin-vc settings-clear` | `field`, `reason` | レンタルVC設定の一部を解除します。現在は `field:category` で作成カテゴリを未設定へ戻せます。 |
 | `/admin-reward show` | なし | VC報酬設定を確認します。 |
 | `/admin-reward set` | `reason`, `interval?`, `amount?`, `daily-cap?` | VC報酬の間隔、報酬額、日次上限を更新します。変更項目が0件の場合は拒否します。日次上限はJST 0:00区切りです。 |
 | `/admin-maintenance run` | `reason` | 期限切れ/無人レンタルVC削除とVC報酬チェックを手動実行します。 |

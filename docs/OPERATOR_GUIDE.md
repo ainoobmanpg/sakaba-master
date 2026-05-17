@@ -134,7 +134,7 @@ VC報酬は `/admin-reward show` で確認し、必要な時だけ `/admin-rewar
 
 メンバーは `/vc-rent name:<名前>` でレンタルVCを作成し、`/vc-extend id:<ID>` で延長し、`/vc-delete id:<ID>` で自分のレンタルVCを削除扱いにできます。
 
-管理者は `/admin-vc list` と `/admin-vc show id:<ID>` で状況を確認します。削除や所有者変更は、理由を入れて `/admin-vc delete`、`/admin-vc owner` を使います。
+管理者は `/admin-vc list` と `/admin-vc show id:<ID>` で状況を確認します。レンタルVC設定は `/admin-vc settings-show` で確認します。設定済みカテゴリを取得できない警告が出た場合や、レンタルVC作成カテゴリを未設定へ戻す場合は `/admin-vc settings-clear field:category reason:<理由>` を使います。削除や所有者変更は、理由を入れて `/admin-vc delete`、`/admin-vc owner` を使います。
 
 OKの目安:
 

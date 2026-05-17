@@ -99,6 +99,74 @@ describe("db-migrate", () => {
     await expect(readdir(path.join(directory, "backups"))).rejects.toThrow();
   });
 
+  it("stops apply when the service is active unless explicitly allowed", async () => {
+    const directory = await createTempDirectory();
+    const databasePath = path.join(directory, "sakaba-master.sqlite");
+    createSchemaOnlyDatabase(databasePath);
+
+    await expect(
+      runDbMigration({
+        databasePath,
+        backupDir: path.join(directory, "backups"),
+        reportsDir: path.join(directory, "reports"),
+        apply: true,
+        confirmedWritesDb: true,
+        serviceState: "active",
+        generatedAt: "2026-05-17T00:00:00.000Z"
+      })
+    ).rejects.toThrow("active");
+    await expect(readdir(path.join(directory, "backups"))).rejects.toThrow();
+
+    const result = await runDbMigration({
+      databasePath,
+      backupDir: path.join(directory, "backups"),
+      reportsDir: path.join(directory, "reports"),
+      apply: true,
+      confirmedWritesDb: true,
+      allowRunningService: true,
+      serviceState: "active",
+      generatedAt: "2026-05-17T00:00:00.000Z"
+    });
+
+    expect(result.mode).toBe("apply");
+  });
+
+  it("stops apply when the service is not fully inactive", async () => {
+    const directory = await createTempDirectory();
+    const databasePath = path.join(directory, "sakaba-master.sqlite");
+    createSchemaOnlyDatabase(databasePath);
+
+    await expect(
+      runDbMigration({
+        databasePath,
+        backupDir: path.join(directory, "backups"),
+        reportsDir: path.join(directory, "reports"),
+        apply: true,
+        confirmedWritesDb: true,
+        serviceState: "not-inactive",
+        generatedAt: "2026-05-17T00:00:00.000Z"
+      })
+    ).rejects.toThrow("inactive");
+    await expect(readdir(path.join(directory, "backups"))).rejects.toThrow();
+  });
+
+  it("does not require a service check for dry-run", async () => {
+    const directory = await createTempDirectory();
+    const databasePath = path.join(directory, "sakaba-master.sqlite");
+    createSchemaOnlyDatabase(databasePath);
+
+    const result = await runDbMigration({
+      databasePath,
+      backupDir: path.join(directory, "backups"),
+      reportsDir: path.join(directory, "reports"),
+      dryRun: true,
+      serviceState: "active",
+      generatedAt: "2026-05-17T00:00:00.000Z"
+    });
+
+    expect(result.mode).toBe("dry-run");
+  });
+
   it("keeps confirmation-only execution as dry-run without writing", async () => {
     const directory = await createTempDirectory();
     const databasePath = path.join(directory, "sakaba-master.sqlite");

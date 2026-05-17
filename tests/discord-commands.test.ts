@@ -27,7 +27,9 @@ describe("discord command definitions", () => {
   it("defines operational admin subcommands for inspection and recovery", () => {
     expect(subcommandNames("admin-freeze")).toEqual(expect.arrayContaining(["freeze", "unfreeze", "status"]));
     expect(subcommandNames("admin-history")).toEqual(expect.arrayContaining(["transactions", "audit"]));
-    expect(subcommandNames("admin-vc")).toEqual(expect.arrayContaining(["list", "show", "delete", "extend", "owner", "settings"]));
+    expect(subcommandNames("admin-vc")).toEqual(
+      expect.arrayContaining(["list", "show", "delete", "extend", "owner", "settings", "settings-show", "settings-clear"])
+    );
     expect(subcommandNames("admin-reward")).toEqual(expect.arrayContaining(["show", "set"]));
     expect(subcommandNames("admin-maintenance")).toEqual(["run"]);
   });

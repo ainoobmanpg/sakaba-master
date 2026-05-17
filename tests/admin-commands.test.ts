@@ -53,6 +53,68 @@ describe("admin command input validation", () => {
     expect(new SettingsService(db).getRentalVoiceSettings("guild").category_id).toBe("123456789012345678");
   });
 
+  it("keeps the rental VC category when updating another setting", async () => {
+    const { db, handlers } = setup();
+    const settings = new SettingsService(db);
+    settings.updateRentalVoiceSettings("guild", { category_id: "123456789012345678" });
+
+    await expectReply(
+      handlers,
+      interaction("admin-vc", "settings", {
+        strings: { reason: "価格更新" },
+        integers: { price: 50 }
+      }),
+      "レンタルVC設定を更新しました。"
+    );
+
+    const updated = settings.getRentalVoiceSettings("guild");
+    expect(updated.price_amount).toBe(50);
+    expect(updated.category_id).toBe("123456789012345678");
+  });
+
+  it("shows a warning when the configured rental VC category cannot be fetched", async () => {
+    const { db, handlers } = setup();
+    new SettingsService(db).updateRentalVoiceSettings("guild", { category_id: "123456789012345678" });
+
+    const show = interaction("admin-vc", "settings-show", {});
+    await handlers.handle(show as never);
+
+    expect(show.replyContent).toContain("作成カテゴリ: 123456789012345678");
+    expect(show.replyContent).toContain("削除済みまたは権限不足");
+  });
+
+  it("clears the rental VC category through a Discord command", async () => {
+    const { db, handlers } = setup();
+    const settings = new SettingsService(db);
+    settings.updateRentalVoiceSettings("guild", { category_id: "123456789012345678" });
+
+    await expectReply(
+      handlers,
+      interaction("admin-vc", "settings-clear", {
+        strings: { field: "category", reason: "カテゴリ解除" }
+      }),
+      "レンタルVC作成カテゴリを解除しました。"
+    );
+
+    expect(settings.getRentalVoiceSettings("guild").category_id).toBeNull();
+    const audit = interaction("admin-history", "audit", { integers: { limit: 10 } });
+    await handlers.handle(audit as never);
+    expect(audit.replyContent).toContain("レンタルVC設定変更（admin_vc_settings）");
+    expect(audit.replyContent).toContain("カテゴリID");
+  });
+
+  it("rejects unsupported rental VC setting clear targets", async () => {
+    const { handlers } = setup();
+
+    await expectReply(
+      handlers,
+      interaction("admin-vc", "settings-clear", {
+        strings: { field: "price", reason: "入力確認" }
+      }),
+      "解除できるレンタルVC設定は category だけです。"
+    );
+  });
+
   it("accepts only sendable text channels for log output", async () => {
     const { db, handlers } = setup();
 

@@ -3,6 +3,7 @@ import { loadConfig } from "./config.js";
 import { openDatabase } from "./db/database.js";
 import { CommandHandlers } from "./discord/handlers.js";
 import { MaintenanceTasks } from "./discord/maintenance.js";
+import { createGracefulShutdownHandler } from "./shutdown.js";
 import { VoiceStateRewardTracker } from "./discord/voice-state-rewards.js";
 import { SettingsService } from "./services/settings-service.js";
 
@@ -23,6 +24,7 @@ const client = new Client({
 const voiceRewards = new VoiceStateRewardTracker(db);
 const maintenance = new MaintenanceTasks(db, client, voiceRewards, config.guildId);
 const handlers = new CommandHandlers(db, client, { adminAllowAll: config.adminAllowAll, maintenance });
+const shutdown = createGracefulShutdownHandler({ maintenance, client, db });
 
 client.once(Events.ClientReady, () => {
   console.log(`${client.user?.tag ?? "Bot"} is ready.`);
@@ -41,5 +43,17 @@ client.on("voiceStateUpdate", (oldState, newState) => {
     console.error("voiceStateUpdate の処理に失敗しました。", error);
   }
 });
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, () => {
+    void shutdown(signal)
+      .then(() => {
+        process.exit(0);
+      })
+      .catch(() => {
+        process.exit(1);
+      });
+  });
+}
 
 await client.login(config.discordToken);

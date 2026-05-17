@@ -12,6 +12,7 @@ export interface MaintenanceRunResult {
 export class MaintenanceTasks {
   private readonly rentals: RentalVoiceService;
   private running = false;
+  private interval: NodeJS.Timeout | null = null;
 
   constructor(
     db: SqliteDatabase,
@@ -23,14 +24,21 @@ export class MaintenanceTasks {
   }
 
   start(): void {
+    if (this.interval) return;
     void this.runOnce().catch((error) => {
       console.error("メンテナンス処理に失敗しました。", error);
     });
-    setInterval(() => {
+    this.interval = setInterval(() => {
       void this.runOnce().catch((error) => {
         console.error("メンテナンス処理に失敗しました。", error);
       });
     }, 60_000);
+  }
+
+  stop(): void {
+    if (!this.interval) return;
+    clearInterval(this.interval);
+    this.interval = null;
   }
 
   async runOnce(now = new Date()): Promise<MaintenanceRunResult> {

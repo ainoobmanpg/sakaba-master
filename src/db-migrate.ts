@@ -1,11 +1,16 @@
 import "dotenv/config";
 
 import Database from "better-sqlite3";
+import { execFile } from "node:child_process";
 import { access, mkdir } from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
 import { applyMigrations, getPendingMigrations } from "./db/migrations.js";
 import { applySchema } from "./db/schema.js";
 import { collectHandoffSnapshot, type HandoffSnapshot, writeJson } from "./handoff-check.js";
+
+const execFileAsync = promisify(execFile);
+type ServiceState = "active" | "inactive" | "unknown" | "not-inactive";
 
 interface CliOptions {
   databasePath: string | null;
@@ -13,6 +18,8 @@ interface CliOptions {
   reportsDir: string | null;
   mode: "dry-run" | "apply";
   confirmedWritesDb: boolean;
+  allowRunningService: boolean;
+  serviceName: string;
 }
 
 export interface DbMigrateOptions {
@@ -22,6 +29,9 @@ export interface DbMigrateOptions {
   dryRun?: boolean;
   apply?: boolean;
   confirmedWritesDb?: boolean;
+  allowRunningService?: boolean;
+  serviceName?: string;
+  serviceState?: ServiceState;
   generatedAt?: string;
 }
 
@@ -72,7 +82,9 @@ async function main(): Promise<void> {
     reportsDir: cliOptions.reportsDir ?? undefined,
     dryRun: cliOptions.mode === "dry-run",
     apply: cliOptions.mode === "apply",
-    confirmedWritesDb: cliOptions.confirmedWritesDb
+    confirmedWritesDb: cliOptions.confirmedWritesDb,
+    allowRunningService: cliOptions.allowRunningService,
+    serviceName: cliOptions.serviceName
   });
   printResult(result);
   if (result.comparison && result.comparison.dangerous.length > 0) {
@@ -85,6 +97,7 @@ export async function runDbMigration(options: DbMigrateOptions): Promise<DbMigra
   if (mode === "apply" && !options.confirmedWritesDb) {
     throw new Error("--apply でDBへ書き込むには --i-understand-this-writes-db が必要です。");
   }
+  await assertServiceStoppedForApply(options, mode);
 
   await access(options.databasePath);
   const generatedAt = options.generatedAt ?? new Date().toISOString();
@@ -139,6 +152,46 @@ function resolveMode(options: DbMigrateOptions): "dry-run" | "apply" {
     throw new Error("--dry-run と --apply は同時に指定できません。");
   }
   return options.apply ? "apply" : "dry-run";
+}
+
+async function assertServiceStoppedForApply(options: DbMigrateOptions, mode: "dry-run" | "apply"): Promise<void> {
+  if (mode !== "apply" || options.allowRunningService) return;
+  const shouldCheckService = options.serviceState !== undefined || looksLikeProductionDatabasePath(options.databasePath);
+  if (!shouldCheckService) return;
+
+  const serviceName = options.serviceName ?? "sakaba-master.service";
+  const state = options.serviceState ?? (await readSystemdServiceState(serviceName));
+  if (state === "active" || state === "not-inactive") {
+    throw new Error(
+      `${serviceName} が inactive ではないため、DBマイグレーション apply を中止しました。サービス停止後に再実行するか、稼働中applyを理解している場合だけ --allow-running-service を指定してください。`
+    );
+  }
+  if (state === "unknown") {
+    console.warn(`${serviceName} の稼働状態を確認できませんでした。DBバックアップと停止状態を手動確認してください。`);
+  }
+}
+
+function looksLikeProductionDatabasePath(databasePath: string): boolean {
+  return path.resolve(databasePath).replaceAll("\\", "/").startsWith("/var/lib/sakaba-master/");
+}
+
+async function readSystemdServiceState(serviceName: string): Promise<ServiceState> {
+  try {
+    const { stdout } = await execFileAsync("systemctl", ["is-active", serviceName], { timeout: 5_000 });
+    return parseSystemdServiceState(stdout);
+  } catch (error) {
+    const maybe = error as { stdout?: unknown };
+    if (typeof maybe.stdout === "string" && maybe.stdout.trim()) {
+      return parseSystemdServiceState(maybe.stdout);
+    }
+    return "unknown";
+  }
+}
+
+function parseSystemdServiceState(stdout: string): ServiceState {
+  const state = stdout.trim();
+  if (state === "active" || state === "inactive") return state;
+  return "not-inactive";
 }
 
 function readPendingMigrations(databasePath: string): Array<{ version: number; name: string }> {
@@ -269,7 +322,9 @@ function parseArgs(args: string[]): CliOptions {
     backupDir: null,
     reportsDir: null,
     mode: "dry-run",
-    confirmedWritesDb: false
+    confirmedWritesDb: false,
+    allowRunningService: false,
+    serviceName: "sakaba-master.service"
   };
 
   for (let index = 0; index < args.length; index += 1) {
@@ -316,6 +371,19 @@ function parseArgs(args: string[]): CliOptions {
       options.confirmedWritesDb = true;
       continue;
     }
+    if (arg === "--allow-running-service") {
+      options.allowRunningService = true;
+      continue;
+    }
+    if (arg === "--service-name") {
+      options.serviceName = requireValue(args, index, "--service-name");
+      index += 1;
+      continue;
+    }
+    if (arg.startsWith("--service-name=")) {
+      options.serviceName = arg.slice("--service-name=".length);
+      continue;
+    }
     if (arg === "--help" || arg === "-h") {
       printHelp();
       process.exit(0);
@@ -342,7 +410,9 @@ function printHelp(): void {
       "  pnpm db-migrate -- --database sakaba-master.sqlite --apply --i-understand-this-writes-db",
       "",
       "DBバックアップ、スキーママイグレーション、前後スナップショット、差分検証をまとめて実行します。",
-      "--database を省略した場合は DATABASE_PATH を使います。既定は --dry-run です。"
+      "--database を省略した場合は DATABASE_PATH を使います。既定は --dry-run です。",
+      "本番DBらしいパスへの --apply では sakaba-master.service が active の場合に失敗します。",
+      "稼働中applyを理解して進める場合だけ --allow-running-service を指定してください。"
     ].join("\n")
   );
 }

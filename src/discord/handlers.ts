@@ -1,5 +1,5 @@
 import type { ChatInputCommandInteraction, Client, PermissionsBitField } from "discord.js";
-import { ChannelType, PermissionFlagsBits } from "discord.js";
+import { ChannelType, MessageFlags, PermissionFlagsBits } from "discord.js";
 import type { SqliteDatabase } from "../db/database.js";
 import type { AdminAuditLogRow, RentalVoiceChannelRow, VoiceRewardSettingsRow } from "../db/rows.js";
 import { DomainError } from "../shared/errors.js";
@@ -274,7 +274,7 @@ export class CommandHandlers {
       await replyEphemeral(interaction, "サーバー情報を取得できません。");
       return;
     }
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const guildId = interaction.guildId as string;
     const name = interaction.options.getString("name", true);
     const rental = this.rentals.startCreationPayment(guildId, interaction.user.id, name);
@@ -302,10 +302,10 @@ export class CommandHandlers {
       activeRentalId = activeRental.id;
     } catch {
       this.rentals.failCreationAndRefund(rental.id, this.client.user?.id ?? interaction.user.id, "Discordチャンネル作成失敗");
-      await interaction.followUp({ content: "VC作成に失敗したため返金しました。", ephemeral: true });
+      await interaction.followUp({ content: "VC作成に失敗したため返金しました。", flags: MessageFlags.Ephemeral });
       return;
     }
-    await interaction.followUp({ content: `レンタルVCを作成しました。VC番号: #${activeRentalId}`, ephemeral: true });
+    await interaction.followUp({ content: `レンタルVCを作成しました。VC番号: #${activeRentalId}`, flags: MessageFlags.Ephemeral });
     await sendLog(await this.getLogChannel(guildId), `${interaction.user.username} がレンタルVC「${name}」を作成しました。`);
   }
 
@@ -399,6 +399,11 @@ export class CommandHandlers {
       await replyEphemeral(interaction, this.formatRentalDetail(rental));
       return;
     }
+    if (subcommand === "settings-show") {
+      const settings = this.settings.getRentalVoiceSettings(guildId);
+      await replyEphemeral(interaction, await this.formatRentalVoiceSettings(settings));
+      return;
+    }
     if (subcommand === "extend") {
       const rentalId = interaction.options.getInteger("id", true);
       const reason = interaction.options.getString("reason", true);
@@ -449,6 +454,26 @@ export class CommandHandlers {
         after
       });
       await replyEphemeral(interaction, "レンタルVC設定を更新しました。");
+      return;
+    }
+    if (subcommand === "settings-clear") {
+      const reason = interaction.options.getString("reason", true);
+      const field = interaction.options.getString("field", true);
+      if (field !== "category") {
+        throw new DomainError("解除できるレンタルVC設定は category だけです。", "invalid_rental_voice_clear_field");
+      }
+      const before = this.settings.getRentalVoiceSettings(guildId);
+      this.settings.updateRentalVoiceSettings(guildId, { category_id: null });
+      const after = this.settings.getRentalVoiceSettings(guildId);
+      this.economy.createAdminAudit({
+        guildId,
+        actorUserId: interaction.user.id,
+        action: "admin_vc_settings",
+        reason,
+        before,
+        after
+      });
+      await replyEphemeral(interaction, "レンタルVC作成カテゴリを解除しました。");
       return;
     }
     const rentalId = interaction.options.getInteger("id", true);
@@ -508,7 +533,7 @@ export class CommandHandlers {
       throw new DomainError("メンテナンス実行環境が設定されていません。", "maintenance_unavailable");
     }
     const reason = interaction.options.getString("reason", true);
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const result = await maintenance.runOnce();
     this.economy.createAdminAudit({
       guildId: interaction.guildId as string,
@@ -700,6 +725,27 @@ export class CommandHandlers {
       `開始: ${row.started_at ?? "未開始"}`,
       `作成取引番号: ${row.created_transaction_id ? `#${row.created_transaction_id}` : "なし"}`
     ].join("\n");
+  }
+
+  private async formatRentalVoiceSettings(settings: ReturnType<SettingsService["getRentalVoiceSettings"]>): Promise<string> {
+    const category = await this.formatRentalCategory(settings.category_id);
+    return [
+      `作成価格: ${settings.price_amount}`,
+      `利用時間: ${settings.duration_minutes}分`,
+      `延長価格: ${settings.extension_price_amount}`,
+      `延長時間: ${settings.extension_duration_minutes}分`,
+      `無人削除まで: ${settings.delete_when_empty_minutes}分`,
+      `作成カテゴリ: ${category}`
+    ].join("\n");
+  }
+
+  private async formatRentalCategory(categoryId: string | null): Promise<string> {
+    if (!categoryId) return "未設定";
+    const channel = await this.client.channels.fetch(categoryId).catch(() => null);
+    if (!channel || channel.type !== ChannelType.GuildCategory) {
+      return `${categoryId}（取得できません。削除済みまたは権限不足の可能性があります）`;
+    }
+    return categoryId;
   }
 
   private formatVoiceRewardSettings(settings: VoiceRewardSettingsRow): string {

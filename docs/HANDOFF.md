@@ -126,13 +126,15 @@ pnpm handoff-check -- --json reports/handoff-before.json
 pnpm db-migrate -- --database /var/lib/sakaba-master/sakaba-master.sqlite --dry-run
 ```
 
-適用する場合は、明示フラグを両方指定します。スクリプトは本体DBへ書き込む前にSQLite backup APIでバックアップを作成し、前後スナップショットと比較レポートを `reports/db-migrate` に保存します。
+適用する場合は、明示フラグを両方指定します。スクリプトは本体DBへ書き込む前にSQLite backup APIでバックアップを作成し、前後スナップショットと比較レポートを `reports/db-migrate` に保存します。本番DBらしい `/var/lib/sakaba-master/` 配下へ `--apply` する場合は、`sakaba-master.service` が `active` なら停止して失敗します。
 
 ```bash
 pnpm db-migrate -- --database /var/lib/sakaba-master/sakaba-master.sqlite --apply --i-understand-this-writes-db
 ```
 
 `--backup-dir` と `--reports-dir` で出力先を変更できます。`db-migrate` はsystemd停止、起動、再起動を自動実行しません。二重起動防止や停止時間の判断は作業者が行います。
+
+稼働中applyを理解して例外的に進める場合だけ `--allow-running-service` を追加します。通常の移行では、先に旧環境または対象サービスを停止し、`systemctl is-active` が `inactive` であることを確認します。
 
 Botを止めずにバックアップする場合は、SQLiteの `.backup` を使います。WAL運用ではDBファイルだけをコピーしないでください。
 
@@ -187,6 +189,8 @@ sudo systemctl start sakaba-master.service
 systemctl is-active sakaba-master.service
 journalctl -u sakaba-master.service -n 80 --no-pager
 ```
+
+停止または再起動時は、ログに `shutdown signal received` と `graceful shutdown complete` が出ていることを確認します。これによりメンテナンスinterval停止、Discord client切断、SQLite DB close が実行されたことを追えます。
 
 DiscordとDBの読み取り確認を行います。
 
