@@ -2,6 +2,59 @@
 
 この文書は `sakaba-master` を別ホストへ移す、または運用担当へ引き継ぐときの手順です。仕様判断の正本は [DESIGN.md](DESIGN.md) です。
 
+ここでの「引き渡し」は、この `HANDOFF.md` を正とします。別名の `HANDOVER.md` は作りません。非技術者の運用者は、まずこの冒頭チェックと [OPERATOR_GUIDE.md](OPERATOR_GUIDE.md)、[SECURITY.md](SECURITY.md) を確認してください。
+
+## 引き渡しチェック
+
+受け渡すもの:
+
+- DiscordアプリまたはBotを管理できる権限
+- GitHubリポジトリの必要な権限
+- 運用者向けの [OPERATOR_GUIDE.md](OPERATOR_GUIDE.md)
+- コマンド一覧の [COMMANDS.md](COMMANDS.md)
+- 技術者向けの本番env配置場所、DB配置場所、systemd service名
+- `handoff-check` の前後レポート名
+
+渡してはいけないもの:
+
+- Botトークン
+- `.env` や本番envの全文
+- SQLite DB、DBバックアップ、`-wal`、`-shm`
+- 個人の残高、取引履歴、凍結理由、管理者操作ログ
+- Discord ID一覧、ロールID一覧、チャンネルID一覧を公開場所へ貼ったもの
+
+非技術者が確認する項目:
+
+- `/admin-config show` で通貨名、ログチャンネル、管理者ロール、一時管理モードを見る。
+- `/admin-reward show` でVC報酬設定を見る。
+- `/admin-vc list` でレンタルVCの状態を見る。
+- ログチャンネルが見せてよい範囲だけに公開されていることを確認する。
+- 旧環境と新環境で同じBotが同時に動いていないことを担当者へ確認する。
+
+技術者に依頼する項目:
+
+- Botトークンの再発行とenv差し替え
+- DBバックアップ、復元、`handoff-check`
+- `pnpm typecheck`、`pnpm test`、`pnpm build`
+- `pnpm deploy-commands`
+- systemdの停止、起動、再起動
+- DBマイグレーションや切り戻し
+
+移行後チェック:
+
+- 旧環境のBotが停止しています。
+- 新環境のBotだけが起動しています。
+- Discord上で `/admin-config show` が使えます。
+- ログチャンネル、管理者ロール、レンタルVCカテゴリが想定どおりです。
+- 残高合計、取引件数、監査ログ件数、レンタルVC状態件数が移行前後で想定外に変わっていません。
+
+止めて相談する目安:
+
+- 旧環境を止めたか確認できません。
+- `ADMIN_ALLOW_ALL=true` のまま通常運用しようとしています。
+- Botトークン、env全文、DB、個人情報を公開場所へ貼ってしまいました。
+- 残高や履歴を直接DBで直したいと言われました。
+
 ## 基本方針
 
 - 同じDiscordサーバー・同じBotを移す場合は、DBとenvを引き継げます。

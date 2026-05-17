@@ -2,6 +2,38 @@
 
 この文書は `sakaba-master` のセットアップ、デプロイ、復旧確認の手順です。仕様判断の正本は [DESIGN.md](DESIGN.md) です。ホスト移行や運用担当への引き継ぎは [HANDOFF.md](HANDOFF.md) も確認してください。
 
+非技術者の運用者は、まず [OPERATOR_GUIDE.md](OPERATOR_GUIDE.md) を確認してください。この文書は、サーバー上のコマンド、env編集、DBバックアップ、systemd再起動の意味が分かる人、または技術者が使うRUNBOOKです。
+
+## 安全な使い分け
+
+Discord上の日常確認:
+
+- `/admin-config show`、`/admin-reward show`、`/admin-vc list` は [OPERATOR_GUIDE.md](OPERATOR_GUIDE.md) に沿って確認します。
+- 管理者操作は理由付きで実行し、残高や履歴をDBで直接直しません。
+
+技術者または手順を理解した担当者が実施する作業:
+
+- `ADMIN_ALLOW_ALL=true` の有効化、解除、env編集
+- `NODE_ENV=production` の本番起動確認
+- `pnpm deploy-commands`
+- `sudo systemctl restart sakaba-master.service`
+- SQLite DBのバックアップ、復元、マイグレーション、直接確認
+
+失敗時に共有するもの:
+
+- 実行したコマンド名
+- 表示されたエラーの要点
+- 実行時刻
+- `systemctl is-active` や `journalctl` の秘密情報を含まない範囲の結果
+- `handoff-check` やテストレポートのファイル名
+
+共有しないもの:
+
+- Botトークン
+- `.env` や本番envの全文
+- SQLite DBファイル
+- 個人の残高、履歴、凍結理由が見えるスクリーンショット
+
 ## 固定パス
 
 このホストでの本番運用パス:
@@ -97,12 +129,22 @@ Discord上では `/admin-config show` でDBに保存済みの管理者ロール�
 
 ## ローカル確認
 
+使う場面:
+
+- コードやドキュメントを変更した後、Discordや本番DBへ触る前に確認します。
+- サーバー作業の前に、TypeScript、テスト、ビルドが通ることを見ます。
+
 ```bash
 pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm test
 pnpm build
 ```
+
+成功の見方:
+
+- 各コマンドが終了コード0で完了します。
+- 失敗した場合は、最初のエラー箇所、実行コマンド、ブランチ名を共有します。
 
 コマンド定義を変更した場合は、ビルド後に `pnpm deploy-commands` を実行します。
 
@@ -131,6 +173,11 @@ pnpm db-migrate -- --database /var/lib/sakaba-master/sakaba-master.sqlite --appl
 成功時は登録されたコマンド数が表示されます。現在の実装では `14 commands deployed.` が期待値です。
 
 ## 本番更新
+
+使う場面:
+
+- 検証済みの変更を本番アプリへ反映する時に使います。
+- 本番Discord、systemd、本番DBへ影響するため、明示的な依頼または合意がある時だけ実施します。
 
 ソースチェックアウトで検証してから、コミット、プッシュ、本番チェックアウトのfast-forwardを行います。
 
@@ -169,13 +216,30 @@ set +a
 pnpm deploy-commands
 ```
 
+成功の見方:
+
+- 登録されたコマンド数が表示されます。現在の実装では `14 commands deployed.` が期待値です。
+- Discord上で対象ギルドのスラッシュコマンドが更新されています。
+- 失敗した場合は、Discord APIエラー名、実行時刻、変更したコマンド定義を共有します。
+
 サービス再起動:
 
 ```bash
 sudo systemctl restart sakaba-master.service
 ```
 
+成功の見方:
+
+- `systemctl is-active sakaba-master.service` が `active` です。
+- `journalctl` に Discord ready が出ています。
+- 失敗した場合は、env全文ではなく、サービス状態とエラー行だけを共有します。
+
 ## 検証
+
+使う場面:
+
+- 本番更新、起動、再起動、移行、切り戻しの後に使います。
+- Discord上の症状だけで判断せず、systemd、ログ、DBファイルの存在を確認します。
 
 ```bash
 systemctl is-active sakaba-master.service
@@ -196,6 +260,11 @@ test -f /var/lib/sakaba-master/sakaba-master.sqlite
 
 実DBを扱う前にバックアップします。
 
+使う場面:
+
+- DBスキーマ変更、移行、復元、切り戻し、残高や履歴の調査前に使います。
+- DBを直接編集する前提ではなく、監査ログと取引履歴を壊さないための保全です。
+
 スキーマ更新を含む通常作業では、まず `pnpm db-migrate -- --dry-run` を実行し、適用時は `--apply --i-understand-this-writes-db` でバックアップと比較レポートを残します。手動で追加バックアップだけを取りたい場合は次の `.backup` 手順を使います。
 
 ```bash
@@ -212,6 +281,12 @@ pnpm handoff-check -- --database /var/lib/sakaba-master/sakaba-master.sqlite --j
 ```
 
 `pnpm handoff-check` は `guild_settings`、残高合計、取引件数、監査ログ件数、レンタルVC状態件数、active VC報酬セッション数を確認します。稼働譲渡、DB復元、切り戻しの詳細な順序は [HANDOFF.md](HANDOFF.md) に従います。
+
+成功の見方:
+
+- バックアップファイルが作成されています。
+- `handoff-check` が読み取り専用で完了し、件数や合計に想定外の変化がありません。
+- 失敗した場合は、バックアップ対象DB、出力先、エラー行を共有します。DBファイルそのものは貼りません。
 
 ## 復旧とトラブルシュート
 

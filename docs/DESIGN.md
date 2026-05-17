@@ -7,9 +7,11 @@
 ## 関連ドキュメント
 
 - [../README.md](../README.md): リポジトリ入口、ローカル開発、ドキュメント一覧。
+- [OPERATOR_GUIDE.md](OPERATOR_GUIDE.md): 非技術者の運用者向けの最初に読む案内。
 - [COMMANDS.md](COMMANDS.md): Discordスラッシュコマンドの運用リファレンス。
 - [OPERATIONS.md](OPERATIONS.md): 環境変数、Discord権限、チャンネル準備、本番デプロイ、復旧確認。
 - [ARCHITECTURE.md](ARCHITECTURE.md): 実装構成、サービス責務、DBと不変条件。
+- [SECURITY.md](SECURITY.md): 秘密情報、スクリーンショット、漏洩時の一次対応。
 
 ## 前提
 
