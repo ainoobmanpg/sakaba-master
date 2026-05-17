@@ -66,7 +66,7 @@ Discord上の日常確認:
 | `APP_NAME` | 任意 | アプリ名。未指定時は `酒場のマスター`。 |
 | `BOT_DISPLAY_NAME` | 任意 | Bot表示名。未指定時は `酒場のマスター`。 |
 | `ADMIN_ROLE_IDS` | 任意 | 初期管理者ロールID。カンマ区切り。 |
-| `ADMIN_ALLOW_ALL` | 任意 | `true` または `1` で全員を管理者扱いにします。本番では初期復旧や一時救済だけに限定し、常用しません。 |
+| `ADMIN_ALLOW_ALL` | 任意 | `true` または `1` で全員を管理者扱いにします。開発・テスト用の抜け道です。`NODE_ENV=production` では警告を出して無効化します。 |
 | `LOG_CHANNEL_ID` | 任意 | 初期ログチャンネルID。DB設定が優先されます。 |
 
 `.env` は起動補助です。通貨名、ログチャンネル、管理者ロール、VC報酬、レンタルVC価格などの運用値はDB設定を優先します。
@@ -125,16 +125,16 @@ Bot権限:
 
 `settings-show` で設定済みカテゴリを取得できない警告が出る場合は、カテゴリ削除済みまたはBot権限不足の可能性があります。
 
-`ADMIN_ALLOW_ALL=true` のまま実運用しません。初期確認後、Snowflake形式の実管理者ロールを設定して `ADMIN_ALLOW_ALL=false` に戻します。
+`ADMIN_ALLOW_ALL=true` のまま実運用しません。本番ではこの値がtrueでも無効化されるため、初期確認後はSnowflake形式の実管理者ロールを設定して `ADMIN_ALLOW_ALL=false` に戻します。
 
-本番起動時に `NODE_ENV=production` かつ `ADMIN_ALLOW_ALL=true` の場合、Botは起動ログへ強い警告を出します。これは起動を止めるものではありませんが、初期確認や復旧の一時状態として扱い、通常運用前に次を確認してください。
+本番起動時に `NODE_ENV=production` かつ `ADMIN_ALLOW_ALL=true` の場合、Botは起動ログへ強い警告を出し、一時管理モードを無効化します。本番で管理者コマンドを使うには、Discord管理者権限またはDBに保存済みの管理者ロールが必要です。通常運用前に次を確認してください。
 
 ```bash
 grep -q '^ADMIN_ALLOW_ALL=true$' /etc/sakaba-master/sakaba-master.env && echo 'admin-allow-all-enabled'
 grep -q '^ADMIN_ROLE_IDS=[0-9]' /etc/sakaba-master/sakaba-master.env && echo 'admin-role-ids-configured'
 ```
 
-Discord上では `/admin-config show` でDBに保存済みの管理者ロールと一時管理モードを確認します。開発鯖での調整が終わったら、`/admin-config admin-roles role1:<管理者ロール> reason:本番管理者ロール設定` でDB設定を保存し、envの `ADMIN_ALLOW_ALL=false` へ切り替えてからサービスを再起動します。管理者ロールを空に戻す場合は `/admin-config admin-roles-clear reason:<理由>` を使いますが、`ADMIN_ALLOW_ALL=false` かつDiscord管理者権限もない状態ではロックアウトするため、必ず別の管理経路を確認してから実行します。
+Discord上では `/admin-config show` でDBに保存済みの管理者ロールと一時管理モードを確認します。開発鯖での調整が終わったら、`/admin-config admin-roles role1:<管理者ロール> reason:本番管理者ロール設定` でDB設定を保存し、envの `ADMIN_ALLOW_ALL=false` へ切り替えてからサービスを再起動します。管理者ロールを空に戻す場合は `/admin-config admin-roles-clear reason:<理由>` を使いますが、本番では一時管理モードに戻れないため、必ずDiscord管理者権限など別の管理経路を確認してから実行します。
 
 ## ローカル確認
 

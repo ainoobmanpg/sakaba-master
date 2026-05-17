@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatInputCommandInteraction } from "discord.js";
 import { isAdmin } from "../src/discord/permissions.js";
-import { warnUnsafeProductionConfig } from "../src/config.js";
+import { resolveAdminAllowAll } from "../src/config.js";
 import { openMemoryDatabase } from "../src/db/database.js";
 import { SettingsService } from "../src/services/settings-service.js";
 
@@ -24,10 +24,12 @@ describe("admin permissions", () => {
     expect(isAdmin(interaction, settings, { adminAllowAll: true })).toBe(true);
   });
 
-  it("warns when temporary all-admin mode is enabled in production", () => {
+  it("keeps ADMIN_ALLOW_ALL as a development escape hatch but disables it in production", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
-    warnUnsafeProductionConfig({ adminAllowAll: true }, "production");
+    expect(resolveAdminAllowAll("true", "development")).toBe(true);
+    expect(resolveAdminAllowAll("true", "test")).toBe(true);
+    expect(resolveAdminAllowAll("true", "production")).toBe(false);
 
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("ADMIN_ALLOW_ALL=true"));
   });

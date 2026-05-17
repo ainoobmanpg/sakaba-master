@@ -34,6 +34,7 @@ function booleanFlag(value: string | undefined): boolean {
 }
 
 export function loadConfig(): AppConfig {
+  const adminAllowAll = resolveAdminAllowAll(process.env.ADMIN_ALLOW_ALL, process.env.NODE_ENV);
   const config = {
     appName: process.env.APP_NAME || "酒場のマスター",
     botDisplayName: process.env.BOT_DISPLAY_NAME || "酒場のマスター",
@@ -42,19 +43,25 @@ export function loadConfig(): AppConfig {
     guildId: required("GUILD_ID"),
     databasePath: required("DATABASE_PATH"),
     adminRoleIds: csv(process.env.ADMIN_ROLE_IDS),
-    adminAllowAll: booleanFlag(process.env.ADMIN_ALLOW_ALL),
+    adminAllowAll,
     logChannelId: process.env.LOG_CHANNEL_ID || null
   };
-  warnUnsafeProductionConfig(config);
   return config;
 }
 
-export function warnUnsafeProductionConfig(config: Pick<AppConfig, "adminAllowAll">, env = process.env.NODE_ENV): void {
-  if (env !== "production" || !config.adminAllowAll) return;
+export function resolveAdminAllowAll(value: string | undefined, env = process.env.NODE_ENV): boolean {
+  const enabled = booleanFlag(value);
+  if (!enabled) return false;
+  if (env !== "production") return true;
+  warnUnsafeProductionConfig();
+  return false;
+}
+
+export function warnUnsafeProductionConfig(): void {
   console.warn(
     [
-      "警告: NODE_ENV=production で ADMIN_ALLOW_ALL=true が有効です。",
-      "一時的な初期確認または復旧時だけに限定し、実運用前に ADMIN_ROLE_IDS またはDBの管理者ロール設定へ切り替えてください。"
+      "警告: NODE_ENV=production では ADMIN_ALLOW_ALL=true を無効化します。",
+      "本番の管理者経路はDiscord管理者権限、またはDBに保存した管理者ロール設定だけを使ってください。"
     ].join(" ")
   );
 }

@@ -591,6 +591,8 @@ active -> empty_waiting -> deleted
 - `ADMIN_ALLOW_ALL`
 - `LOG_CHANNEL_ID`
 
+`ADMIN_ALLOW_ALL=true` は開発、テスト、ローカル初期確認の抜け道としてだけ使う。`NODE_ENV=production` では起動時に警告を出したうえで無効化し、本番の管理者経路はDiscord管理者権限またはDB設定の管理者ロールだけにする。
+
 DB設定:
 
 - `guild_settings.app_name`
