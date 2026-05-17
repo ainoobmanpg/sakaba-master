@@ -9,6 +9,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "smoke-test": "pnpm build && node dist/smoke-test.js",
     "smoke-test:live": "pnpm build && node dist/smoke-test.js --live",
+    "handoff-check": "pnpm build && node dist/handoff-check.js",
+    "db-migrate": "pnpm build && node dist/db-migrate.js",
     "start": "node dist/index.js",
     "deploy-commands": "node dist/deploy-commands.js"
   },

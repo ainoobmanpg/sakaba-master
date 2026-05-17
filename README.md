@@ -9,6 +9,7 @@ Discordサーバー内の経済、銀行、送金、VC報酬、レンタルVCを
 - [設計仕様](docs/DESIGN.md): 仕様と設計方針の正本です。仕様判断に迷ったらここを優先します。
 - [コマンドリファレンス](docs/COMMANDS.md): ユーザー向け、管理者向けスラッシュコマンドの一覧です。
 - [運用手順](docs/OPERATIONS.md): 環境変数、Discord権限、チャンネル準備、デプロイ、復旧確認の手順です。
+- [稼働譲渡・DB移行手順](docs/HANDOFF.md): ホスト移行、DBスナップショット、二重起動防止、切り戻しの手順です。
 - [内部設計メモ](docs/ARCHITECTURE.md): ソース構成、DB、サービス層の責務、重要な不変条件です。
 - [自動テストと自動確認](docs/AUTOMATED_TESTING.md): 手動確認を減らすための自動チェック手順です。
 
@@ -58,10 +59,16 @@ pnpm smoke-test
 
 `pnpm smoke-test` はDiscordへ接続せず、主な操作の流れをローカルで確認します。結果は「成功/失敗/注意/未実施」で表示され、必要に応じてHTMLレポートも作れます。
 
+稼働譲渡やDB復元の前後では、読み取り専用のDBスナップショットを残します。
+
+```bash
+pnpm handoff-check -- --database /path/to/sakaba-master.sqlite --json reports/handoff-before.json
+```
+
 テストには Discord コマンド定義の形状検証が含まれます。必須項目が任意項目より後ろに来ると Discord API 登録で失敗するため、`tests/discord-commands.test.ts` で検知します。
 
 ## 本番運用
 
-本番の固定パス、systemd、DB、コマンド登録、サービス再起動は [運用手順](docs/OPERATIONS.md) に従います。
+本番の固定パス、systemd、DB、コマンド登録、サービス再起動は [運用手順](docs/OPERATIONS.md) に従います。ホスト移行や運用担当の引き継ぎは [稼働譲渡・DB移行手順](docs/HANDOFF.md) を確認します。
 
 本番Discordサーバーへの操作、Bot起動、権限変更、DB移行は明示的な依頼がある場合だけ行います。DBを直接書き換える場合は、先にバックアップと構造確認を行います。

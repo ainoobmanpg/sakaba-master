@@ -1,6 +1,6 @@
 # 運用手順
 
-この文書は `sakaba-master` のセットアップ、デプロイ、復旧確認の手順です。仕様判断の正本は [DESIGN.md](DESIGN.md) です。
+この文書は `sakaba-master` のセットアップ、デプロイ、復旧確認の手順です。仕様判断の正本は [DESIGN.md](DESIGN.md) です。ホスト移行や運用担当への引き継ぎは [HANDOFF.md](HANDOFF.md) も確認してください。
 
 ## 固定パス
 
@@ -105,7 +105,19 @@ pnpm build
 pnpm deploy-commands
 ```
 
-DBスキーマ変更を含む更新では、サービス起動時に `schema_migrations` が適用されます。実DBを扱う前に必ずバックアップを取り、起動ログで重大エラーがないことを確認します。
+DBスキーマ変更を含む更新では、実DBを扱う前に `db-migrate` のdry-runで未適用マイグレーションと出力予定パスを確認します。
+
+```bash
+pnpm db-migrate -- --database /var/lib/sakaba-master/sakaba-master.sqlite --dry-run
+```
+
+適用する場合だけ、明示フラグを両方指定します。`db-migrate` はバックアップ、前後スナップショット、比較レポートを作成してからマイグレーションを適用します。systemd停止や再起動は自動実行しません。
+
+```bash
+pnpm db-migrate -- --database /var/lib/sakaba-master/sakaba-master.sqlite --apply --i-understand-this-writes-db
+```
+
+サービス起動時にも `schema_migrations` は適用されますが、本番更新では先に上記手順でバックアップと差分確認を残します。起動後はログで重大エラーがないことを確認します。
 
 成功時は登録されたコマンド数が表示されます。現在の実装では `14 commands deployed.` が期待値です。
 
@@ -175,12 +187,22 @@ test -f /var/lib/sakaba-master/sakaba-master.sqlite
 
 実DBを扱う前にバックアップします。
 
+スキーマ更新を含む通常作業では、まず `pnpm db-migrate -- --dry-run` を実行し、適用時は `--apply --i-understand-this-writes-db` でバックアップと比較レポートを残します。手動で追加バックアップだけを取りたい場合は次の `.backup` 手順を使います。
+
 ```bash
 mkdir -p /var/lib/sakaba-master/backups
 sqlite3 /var/lib/sakaba-master/sakaba-master.sqlite ".backup '/var/lib/sakaba-master/backups/sakaba-master.$(date -u +%Y%m%dT%H%M%SZ).sqlite'"
 ```
 
 WAL運用では、DBファイルだけでなく `-wal` と `-shm` の存在も考慮します。アプリ停止中でない場合は SQLite の `.backup` を優先します。
+
+バックアップや復元の前後では、読み取り専用のスナップショットを残して件数と合計を比較します。
+
+```bash
+pnpm handoff-check -- --database /var/lib/sakaba-master/sakaba-master.sqlite --json reports/handoff-before.json
+```
+
+`pnpm handoff-check` は `guild_settings`、残高合計、取引件数、監査ログ件数、レンタルVC状態件数、active VC報酬セッション数を確認します。稼働譲渡、DB復元、切り戻しの詳細な順序は [HANDOFF.md](HANDOFF.md) に従います。
 
 ## 復旧とトラブルシュート
 

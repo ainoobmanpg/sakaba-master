@@ -1,6 +1,6 @@
 import type { SqliteDatabase } from "./database.js";
 
-interface Migration {
+export interface Migration {
   version: number;
   name: string;
   up(db: SqliteDatabase): void;
@@ -70,4 +70,26 @@ export function applyMigrations(db: SqliteDatabase): void {
     }
   });
   run();
+}
+
+export function listMigrations(): Array<Omit<Migration, "up">> {
+  return migrations.map(({ version, name }) => ({ version, name }));
+}
+
+export function getPendingMigrations(db: SqliteDatabase): Array<Omit<Migration, "up">> {
+  const hasMigrationsTable = db
+    .prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'")
+    .get() as { count: number };
+  if (hasMigrationsTable.count === 0) {
+    return listMigrations();
+  }
+
+  const applied = new Set(
+    (
+      db.prepare("SELECT version FROM schema_migrations").all() as Array<{
+        version: number;
+      }>
+    ).map((row) => row.version)
+  );
+  return listMigrations().filter((migration) => !applied.has(migration.version));
 }

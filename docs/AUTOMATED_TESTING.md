@@ -58,6 +58,31 @@ pnpm smoke-test:live -- --html reports/smoke-test-live.html
 
 `smoke-test:live` はトークン値を表示しません。envファイル全文も表示しないでください。
 
+## DB移行前後の読み取り確認
+
+稼働譲渡やDB復元の前後では、Discord APIではなくSQLiteの状態を読み取り専用で確認します。
+
+```bash
+pnpm handoff-check -- --database /var/lib/sakaba-master/sakaba-master.sqlite --json reports/handoff-before.json
+pnpm handoff-check -- --database /var/lib/sakaba-master/sakaba-master.sqlite --json reports/handoff-after.json
+```
+
+`handoff-check` はDBを書き換えず、`schema_migrations`、`guild_settings`、財布/銀行の件数と合計、取引件数、監査ログ件数、レンタルVC状態件数、VC報酬activeセッション数を出力します。移行手順全体は [HANDOFF.md](HANDOFF.md) を参照してください。
+
+スキーマ更新を伴うDB移行CLIは、dry-runで書き込みなしの事前確認ができます。
+
+```bash
+pnpm db-migrate -- --database /var/lib/sakaba-master/sakaba-master.sqlite --dry-run
+```
+
+一時DBやバックアップDBで自動確認する場合は、明示フラグを指定して適用します。バックアップ、before/after/comparison JSONが作成され、残高や監査件数などの危険差分があれば終了コード1になります。
+
+```bash
+pnpm db-migrate -- --database /tmp/sakaba-master.sqlite --apply --i-understand-this-writes-db
+```
+
+CLI自体の回帰確認は `tests/db-migrate.test.ts` で行います。dry-runがDBを書き換えないこと、applyがバックアップとレポートを作ること、確認フラグなしでは書き込まないこと、レポートへ秘密情報やチャンネル/ロールID、絶対DBパスを出さないことを検証します。
+
 ## 手動チェックとの関係
 
 [MANUAL_TEST_CHECKLIST.html](MANUAL_TEST_CHECKLIST.html) は、人間が最終確認をするためのチェックリストです。
