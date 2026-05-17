@@ -41,13 +41,14 @@
 | `/admin-vc list` | なし | レンタルVC一覧を確認します。`利用中（active）` など、日本語名と内部コードを併記します。 |
 | `/admin-vc show` | `id` | レンタルVCの所有者、Discordチャンネル、期限、状態、無人になった時刻を確認します。 |
 | `/admin-vc delete` | `id`, `reason` | レンタルVCを管理者削除として記録し、Discordチャンネル削除を試みます。 |
-| `/admin-vc extend` | `id`, `reason` | レンタルVCを管理者権限で延長します。延長価格は所有者の財布から支払われます。 |
+| `/admin-vc extend` | `id`, `reason` | レンタルVCを管理者権限で無償延長します。所有者の財布残高は減らしません。 |
 | `/admin-vc owner` | `id`, `user`, `reason` | レンタルVCの所有者を変更します。 |
 | `/admin-vc settings` | `reason`, `price?`, `duration?`, `extend-price?`, `extend-duration?`, `empty-delete?`, `category?` | レンタルVCの価格、期限、無人削除、作成カテゴリを更新します。変更項目が0件の場合は拒否します。`category` はカテゴリチャンネルだけ指定できます。 |
 | `/admin-vc settings-show` | なし | レンタルVC設定を確認します。設定済みカテゴリを取得できない場合は、削除済みまたは権限不足の可能性を表示します。 |
 | `/admin-vc settings-clear` | `field`, `reason` | レンタルVC設定の一部を解除します。現在は `field:category` で作成カテゴリを未設定へ戻せます。 |
 | `/admin-reward show` | なし | VC報酬設定を確認します。 |
-| `/admin-reward set` | `reason`, `interval?`, `amount?`, `daily-cap?` | VC報酬の間隔、報酬額、日次上限を更新します。変更項目が0件の場合は拒否します。日次上限はJST 0:00区切りです。 |
+| `/admin-reward set` | `reason`, `interval?`, `amount?`, `daily-cap?`, `eligible-vc1?`..`eligible-vc3?`, `excluded-vc1?`..`excluded-vc3?`, `eligible-role1?`..`eligible-role3?`, `excluded-role1?`..`excluded-role3?` | VC報酬の間隔、報酬額、日次上限、対象/除外VC、対象/除外ロールを更新します。変更項目が0件の場合は拒否します。日次上限はJST 0:00区切りです。 |
+| `/admin-reward clear` | `field`, `reason` | VC報酬の対象/除外設定を空に戻します。`field` は `eligible-vcs`、`excluded-vcs`、`eligible-roles`、`excluded-roles` です。 |
 | `/admin-maintenance run` | `reason` | 期限切れ/無人レンタルVC削除とVC報酬チェックを手動実行します。 |
 | `/admin-config show` | なし | 通貨名、ログチャンネル、管理者ロール、一時管理モードを確認します。 |
 | `/admin-config currency` | `name`, `reason` | 通貨名を更新します。過去の取引履歴に保存済みの通貨名（`currency_name_snapshot`）は変わりません。 |
@@ -72,4 +73,5 @@
 - `/admin-maintenance run` は定期処理の復旧補助です。報酬を人工的に発生させるテスト専用コマンドではありません。
 - レンタルVC作成カテゴリでBotに `チャンネルの管理` がない場合、`/vc-rent` はDiscordチャンネル作成に失敗し、支払いは返金されます。
 - レンタルVC所有者には、作成されたVCを利用するための閲覧、接続、発言などの権限だけを明示付与します。チャンネル管理、削除、名前変更、メンバー管理はBotコマンド経由で行います。
+- `/admin-vc extend` は管理者による救済・運用調整用の無償延長です。所有者に課金する延長は、所有者本人が `/vc-extend` を実行します。
 - ログチャンネルが未設定、または送信に失敗しても、DB上の監査ログを正としてコマンド自体は継続します。管理者操作では、Discordログ送信成功時のチャンネルID/メッセージID、または送信失敗概要を監査ログに残します。

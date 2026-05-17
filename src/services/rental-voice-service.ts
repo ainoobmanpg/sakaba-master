@@ -126,7 +126,11 @@ export class RentalVoiceService {
     fn();
   }
 
-  extend(rentalVoiceChannelId: number, actorUserId: string, options: { allowAdmin?: boolean } = {}): RentalVoiceChannelRow {
+  extend(
+    rentalVoiceChannelId: number,
+    actorUserId: string,
+    options: { allowAdmin?: boolean; chargeOwner?: boolean; reason?: string } = {}
+  ): RentalVoiceChannelRow {
     const rental = this.getRental(rentalVoiceChannelId);
     if (rental.status !== "active" || !rental.expires_at) {
       throw new DomainError("有効なレンタルVCだけ延長できます。", "invalid_rental_status");
@@ -136,35 +140,43 @@ export class RentalVoiceService {
     }
     const settings = this.settings.getRentalVoiceSettings(rental.guild_id);
     const fn = this.db.transaction(() => {
-      this.economy.assertWalletUsable(rental.guild_id, rental.owner_user_id);
-      const wallet = this.economy.getWallet(rental.guild_id, rental.owner_user_id);
-      if (wallet.balance < settings.extension_price_amount) {
-        throw new DomainError("残高不足です。", "insufficient_funds");
+      const chargeOwner = options.chargeOwner ?? true;
+      if (chargeOwner) {
+        this.economy.assertWalletUsable(rental.guild_id, rental.owner_user_id);
+        const wallet = this.economy.getWallet(rental.guild_id, rental.owner_user_id);
+        if (wallet.balance < settings.extension_price_amount) {
+          throw new DomainError("残高不足です。", "insufficient_funds");
+        }
+        this.db
+          .prepare("UPDATE wallets SET balance = ?, updated_at = ? WHERE guild_id = ? AND user_id = ?")
+          .run(wallet.balance - settings.extension_price_amount, nowIso(), rental.guild_id, rental.owner_user_id);
+        this.economy.createTransaction({
+          guildId: rental.guild_id,
+          type: "rental_voice_extend",
+          fromUserId: rental.owner_user_id,
+          toUserId: null,
+          walletDelta: -settings.extension_price_amount,
+          bankDelta: 0,
+          amount: settings.extension_price_amount,
+          reason: options.reason ?? "レンタルVC延長",
+          actorUserId,
+          source: options.allowAdmin ? "admin_command" : "user_command",
+          relatedEntityType: "rental_voice_channel",
+          relatedEntityId: String(rental.id)
+        });
       }
-      this.db
-        .prepare("UPDATE wallets SET balance = ?, updated_at = ? WHERE guild_id = ? AND user_id = ?")
-        .run(wallet.balance - settings.extension_price_amount, nowIso(), rental.guild_id, rental.owner_user_id);
-      this.economy.createTransaction({
-        guildId: rental.guild_id,
-        type: "rental_voice_extend",
-        fromUserId: rental.owner_user_id,
-        toUserId: null,
-        walletDelta: -settings.extension_price_amount,
-        bankDelta: 0,
-        amount: settings.extension_price_amount,
-        reason: "レンタルVC延長",
-        actorUserId,
-        source: "user_command",
-        relatedEntityType: "rental_voice_channel",
-        relatedEntityId: String(rental.id)
-      });
       const expiresAt = new Date(
         new Date(rental.expires_at as string).getTime() + settings.extension_duration_minutes * 60_000
       ).toISOString();
       this.db
         .prepare("UPDATE rental_voice_channels SET expires_at = ?, updated_at = ? WHERE id = ?")
         .run(expiresAt, nowIso(), rental.id);
-      this.createEvent(rental.guild_id, rental.id, "extended", actorUserId, rental.owner_user_id, { expiresAt });
+      this.createEvent(rental.guild_id, rental.id, "extended", actorUserId, rental.owner_user_id, {
+        expiresAt,
+        charged: chargeOwner,
+        price: chargeOwner ? settings.extension_price_amount : 0,
+        reason: options.reason ?? null
+      });
     });
     fn();
     return this.getRental(rental.id);

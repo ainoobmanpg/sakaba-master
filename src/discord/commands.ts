@@ -215,6 +215,72 @@ export const commandBuilders = [
         .addIntegerOption((option) => option.setName("interval").setDescription("間隔分").setRequired(false).setMinValue(1))
         .addIntegerOption((option) => option.setName("amount").setDescription("報酬額").setRequired(false).setMinValue(0))
         .addIntegerOption((option) => option.setName("daily-cap").setDescription("日次上限").setRequired(false).setMinValue(0))
+        .addChannelOption((option) =>
+          option
+            .setName("eligible-vc1")
+            .setDescription("対象VC1")
+            .setRequired(false)
+            .addChannelTypes(ChannelType.GuildVoice, ChannelType.GuildStageVoice)
+        )
+        .addChannelOption((option) =>
+          option
+            .setName("eligible-vc2")
+            .setDescription("対象VC2")
+            .setRequired(false)
+            .addChannelTypes(ChannelType.GuildVoice, ChannelType.GuildStageVoice)
+        )
+        .addChannelOption((option) =>
+          option
+            .setName("eligible-vc3")
+            .setDescription("対象VC3")
+            .setRequired(false)
+            .addChannelTypes(ChannelType.GuildVoice, ChannelType.GuildStageVoice)
+        )
+        .addChannelOption((option) =>
+          option
+            .setName("excluded-vc1")
+            .setDescription("除外VC1")
+            .setRequired(false)
+            .addChannelTypes(ChannelType.GuildVoice, ChannelType.GuildStageVoice)
+        )
+        .addChannelOption((option) =>
+          option
+            .setName("excluded-vc2")
+            .setDescription("除外VC2")
+            .setRequired(false)
+            .addChannelTypes(ChannelType.GuildVoice, ChannelType.GuildStageVoice)
+        )
+        .addChannelOption((option) =>
+          option
+            .setName("excluded-vc3")
+            .setDescription("除外VC3")
+            .setRequired(false)
+            .addChannelTypes(ChannelType.GuildVoice, ChannelType.GuildStageVoice)
+        )
+        .addRoleOption((option) => option.setName("eligible-role1").setDescription("対象ロール1").setRequired(false))
+        .addRoleOption((option) => option.setName("eligible-role2").setDescription("対象ロール2").setRequired(false))
+        .addRoleOption((option) => option.setName("eligible-role3").setDescription("対象ロール3").setRequired(false))
+        .addRoleOption((option) => option.setName("excluded-role1").setDescription("除外ロール1").setRequired(false))
+        .addRoleOption((option) => option.setName("excluded-role2").setDescription("除外ロール2").setRequired(false))
+        .addRoleOption((option) => option.setName("excluded-role3").setDescription("除外ロール3").setRequired(false))
+    )
+    .addSubcommand((subcommand) =>
+      subcommand
+        .setName("clear")
+        .setDescription("VC報酬の対象/除外設定を空に戻します")
+        .addStringOption((option) =>
+          option
+            .setName("field")
+            .setDescription("解除する設定")
+            .setRequired(true)
+            .addChoices(
+              { name: "対象VC", value: "eligible-vcs" },
+              { name: "除外VC", value: "excluded-vcs" },
+              { name: "対象ロール", value: "eligible-roles" },
+              { name: "除外ロール", value: "excluded-roles" }
+            )
+        )
+        .addStringOption((option) => option.setName("reason").setDescription("理由").setRequired(true))
     ),
   new SlashCommandBuilder()
     .setName("admin-maintenance")

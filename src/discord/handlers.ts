@@ -22,6 +22,12 @@ interface ResolvedLogChannel {
   permissionsFor?: (userId: string) => PermissionsBitField | { has(permission: bigint): boolean } | null;
 }
 
+interface ResolvedGuildChannel {
+  id: string;
+  type?: ChannelType;
+  guildId?: string | null;
+}
+
 const TRANSACTION_TYPE_LABELS: Record<string, string> = {
   transfer: "送金",
   bank_deposit: "銀行預け入れ",
@@ -432,7 +438,11 @@ export class CommandHandlers {
       const rentalId = interaction.options.getInteger("id", true);
       const reason = interaction.options.getString("reason", true);
       const before = this.rentals.getRentalForGuild(guildId, rentalId);
-      const rental = this.rentals.extend(rentalId, interaction.user.id, { allowAdmin: true });
+      const rental = this.rentals.extend(rentalId, interaction.user.id, {
+        allowAdmin: true,
+        chargeOwner: false,
+        reason
+      });
       const auditLogId = this.economy.createAdminAudit({
         guildId,
         actorUserId: interaction.user.id,
@@ -441,7 +451,7 @@ export class CommandHandlers {
         reason,
         before,
         after: rental,
-        details: { rentalVoiceChannelId: rentalId }
+        details: { rentalVoiceChannelId: rentalId, charged: false }
       });
       await this.replyAndAttachAdminAuditLog(
         interaction,
@@ -556,12 +566,20 @@ export class CommandHandlers {
       await replyEphemeral(interaction, this.formatVoiceRewardSettings(settings));
       return;
     }
+    if (subcommand === "clear") {
+      await this.adminRewardClear(interaction);
+      return;
+    }
     const reason = interaction.options.getString("reason", true);
     const before = this.settings.getVoiceRewardSettings(interaction.guildId as string);
     const patch = {
       interval_minutes: interaction.options.getInteger("interval") ?? undefined,
       reward_amount: interaction.options.getInteger("amount") ?? undefined,
-      cap_amount: interaction.options.getInteger("daily-cap") ?? undefined
+      cap_amount: interaction.options.getInteger("daily-cap") ?? undefined,
+      eligible_channel_ids_json: this.getSelectedChannelIdsJson(interaction, ["eligible-vc1", "eligible-vc2", "eligible-vc3"]),
+      excluded_channel_ids_json: this.getSelectedChannelIdsJson(interaction, ["excluded-vc1", "excluded-vc2", "excluded-vc3"]),
+      eligible_role_ids_json: this.getSelectedRoleIdsJson(interaction, ["eligible-role1", "eligible-role2", "eligible-role3"], false),
+      excluded_role_ids_json: this.getSelectedRoleIdsJson(interaction, ["excluded-role1", "excluded-role2", "excluded-role3"], false)
     };
     this.assertHasPatch(patch, "変更項目を1つ以上指定してください。");
     this.settings.updateVoiceRewardSettings(interaction.guildId as string, patch);
@@ -580,6 +598,32 @@ export class CommandHandlers {
       auditLogId,
       interaction.guildId as string,
       `${interaction.user.username} がVC報酬設定を更新しました。`
+    );
+  }
+
+  private async adminRewardClear(interaction: ChatInputCommandInteraction): Promise<void> {
+    const field = interaction.options.getString("field", true);
+    const reason = interaction.options.getString("reason", true);
+    const guildId = interaction.guildId as string;
+    const before = this.settings.getVoiceRewardSettings(guildId);
+    const patch = this.voiceRewardClearPatch(field);
+    this.settings.updateVoiceRewardSettings(guildId, patch);
+    const after = this.settings.getVoiceRewardSettings(guildId);
+    const auditLogId = this.economy.createAdminAudit({
+      guildId,
+      actorUserId: interaction.user.id,
+      action: "admin_reward_config",
+      reason,
+      before,
+      after,
+      details: { clearedField: field }
+    });
+    await this.replyAndAttachAdminAuditLog(
+      interaction,
+      "VC報酬の対象/除外設定を解除しました。",
+      auditLogId,
+      guildId,
+      `${interaction.user.username} がVC報酬の対象/除外設定を解除しました。`
     );
   }
 
@@ -1097,19 +1141,63 @@ export class CommandHandlers {
     return channel.id;
   }
 
+  private getSelectedChannelIdsJson(interaction: ChatInputCommandInteraction, names: string[]): string | undefined {
+    const channels = names
+      .map((name) => interaction.options.getChannel(name, false) as ResolvedGuildChannel | null)
+      .filter((channel): channel is ResolvedGuildChannel => Boolean(channel));
+    if (channels.length === 0) return undefined;
+    const invalidType = channels.find(
+      (channel) => channel.type !== ChannelType.GuildVoice && channel.type !== ChannelType.GuildStageVoice
+    );
+    if (invalidType) {
+      throw new DomainError("VC報酬の対象/除外にはボイスチャンネルだけ指定できます。", "invalid_voice_reward_channel");
+    }
+    const invalidGuildChannel = channels.find((channel) => channel.guildId && channel.guildId !== interaction.guildId);
+    if (invalidGuildChannel) {
+      throw new DomainError("このサーバーのチャンネルだけ指定できます。", "invalid_voice_reward_channel_guild");
+    }
+    return stringifyJson([...new Set(channels.map((channel) => channel.id))]);
+  }
+
   private getSelectedRoleIds(interaction: ChatInputCommandInteraction): string[] {
-    const roles = ["role1", "role2", "role3", "role4", "role5"]
-      .map((name, index) => interaction.options.getRole(name, index === 0))
-      .filter((role): role is Role => Boolean(role));
+    const roles = this.getSelectedRoles(interaction, ["role1", "role2", "role3", "role4", "role5"], true);
     const ids = [...new Set(roles.map((role) => role.id))];
     if (ids.length === 0) {
       throw new DomainError("管理者ロールを1つ以上選択してください。", "invalid_admin_role_ids");
     }
+    return ids;
+  }
+
+  private getSelectedRoleIdsJson(interaction: ChatInputCommandInteraction, names: string[], requireFirst: boolean): string | undefined {
+    const roles = this.getSelectedRoles(interaction, names, requireFirst);
+    if (roles.length === 0) return undefined;
+    return stringifyJson([...new Set(roles.map((role) => role.id))]);
+  }
+
+  private getSelectedRoles(interaction: ChatInputCommandInteraction, names: string[], requireFirst: boolean): Role[] {
+    const roles = names
+      .map((name, index) => interaction.options.getRole(name, requireFirst && index === 0))
+      .filter((role): role is Role => Boolean(role));
     const invalidGuildRole = roles.find((role) => "guild" in role && role.guild?.id && role.guild.id !== interaction.guildId);
     if (invalidGuildRole) {
       throw new DomainError("このサーバーのロールだけ指定できます。", "invalid_admin_role_guild");
     }
-    return ids;
+    return roles;
+  }
+
+  private voiceRewardClearPatch(field: string): Parameters<SettingsService["updateVoiceRewardSettings"]>[1] {
+    switch (field) {
+      case "eligible-vcs":
+        return { eligible_channel_ids_json: stringifyJson([]) };
+      case "excluded-vcs":
+        return { excluded_channel_ids_json: stringifyJson([]) };
+      case "eligible-roles":
+        return { eligible_role_ids_json: stringifyJson([]) };
+      case "excluded-roles":
+        return { excluded_role_ids_json: stringifyJson([]) };
+      default:
+        throw new DomainError("解除できるVC報酬設定ではありません。", "invalid_voice_reward_clear_field");
+    }
   }
 
   private assertLogChannelSendable(channel: ResolvedLogChannel, interaction: ChatInputCommandInteraction): void {

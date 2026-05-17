@@ -139,6 +139,106 @@ describe("admin command input validation", () => {
     );
   });
 
+  it("updates and clears voice reward channel and role filters", async () => {
+    const { db, handlers } = setup();
+    const settings = new SettingsService(db);
+
+    await expectReply(
+      handlers,
+      interaction("admin-reward", "set", {
+        strings: { reason: "報酬対象調整" },
+        channels: {
+          "eligible-vc1": { id: "123456789012345678", type: ChannelType.GuildVoice, guildId: "guild" },
+          "excluded-vc1": { id: "123456789012345679", type: ChannelType.GuildVoice, guildId: "guild" }
+        },
+        roles: {
+          "eligible-role1": { id: "123456789012345680", guild: { id: "guild" } },
+          "excluded-role1": { id: "123456789012345681", guild: { id: "guild" } }
+        }
+      }),
+      "VC報酬設定を更新しました。"
+    );
+
+    expect(settings.getVoiceRewardSettings("guild")).toMatchObject({
+      eligible_channel_ids_json: "[\"123456789012345678\"]",
+      excluded_channel_ids_json: "[\"123456789012345679\"]",
+      eligible_role_ids_json: "[\"123456789012345680\"]",
+      excluded_role_ids_json: "[\"123456789012345681\"]"
+    });
+
+    await expectReply(
+      handlers,
+      interaction("admin-reward", "clear", {
+        strings: { field: "eligible-vcs", reason: "対象VC解除" }
+      }),
+      "VC報酬の対象/除外設定を解除しました。"
+    );
+    expect(settings.getVoiceRewardSettings("guild").eligible_channel_ids_json).toBe("[]");
+  });
+
+  it("rejects invalid voice reward channel and role filter inputs", async () => {
+    const { handlers } = setup();
+
+    await expectReply(
+      handlers,
+      interaction("admin-reward", "set", {
+        strings: { reason: "入力確認" },
+        channels: { "eligible-vc1": { id: "123456789012345678", type: ChannelType.GuildText, guildId: "guild" } }
+      }),
+      "VC報酬の対象/除外にはボイスチャンネルだけ指定できます。"
+    );
+
+    await expectReply(
+      handlers,
+      interaction("admin-reward", "set", {
+        strings: { reason: "入力確認" },
+        roles: { "eligible-role1": { id: "123456789012345678", guild: { id: "other-guild" } } }
+      }),
+      "このサーバーのロールだけ指定できます。"
+    );
+  });
+
+  it("extends rental VC for free through admin command", async () => {
+    const { db, handlers } = setup();
+    const economy = new EconomyService(db);
+    const rentals = new RentalVoiceService(db);
+    new SettingsService(db).updateRentalVoiceSettings("guild", {
+      price_amount: 100,
+      extension_price_amount: 50,
+      extension_duration_minutes: 30
+    });
+    economy.adminAdjust({
+      guildId: "guild",
+      targetUserId: "alice",
+      actorUserId: "admin",
+      account: "wallet",
+      mode: "grant",
+      amount: 100,
+      reason: "作成準備"
+    });
+    const rental = rentals.startCreationPayment("guild", "alice", "救済部屋");
+    rentals.completeCreation(rental.id, "voice-1", new Date("2026-05-16T00:00:00.000Z"));
+    expect(economy.getBalance("guild", "alice").wallet).toBe(0);
+
+    await expectReply(
+      handlers,
+      interaction("admin-vc", "extend", {
+        strings: { reason: "救済延長" },
+        integers: { id: rental.id }
+      }),
+      "延長しました。期限: 2026-05-16T01:30:00.000Z"
+    );
+
+    expect(economy.getBalance("guild", "alice").wallet).toBe(0);
+    expect(
+      db.prepare("SELECT COUNT(*) AS count FROM transactions WHERE type = 'rental_voice_extend'").get()
+    ).toEqual({ count: 0 });
+    const event = db.prepare("SELECT details_json FROM rental_voice_events WHERE type = 'extended' ORDER BY id DESC LIMIT 1").get() as {
+      details_json: string;
+    };
+    expect(JSON.parse(event.details_json)).toMatchObject({ charged: false, price: 0, reason: "救済延長" });
+  });
+
   it("accepts only sendable text channels for log output", async () => {
     const { db, handlers } = setup();
 

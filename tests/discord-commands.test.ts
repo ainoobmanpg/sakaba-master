@@ -30,7 +30,7 @@ describe("discord command definitions", () => {
     expect(subcommandNames("admin-vc")).toEqual(
       expect.arrayContaining(["list", "show", "delete", "extend", "owner", "settings", "settings-show", "settings-clear"])
     );
-    expect(subcommandNames("admin-reward")).toEqual(expect.arrayContaining(["show", "set"]));
+    expect(subcommandNames("admin-reward")).toEqual(expect.arrayContaining(["show", "set", "clear"]));
     expect(subcommandNames("admin-maintenance")).toEqual(["run"]);
     expect(subcommandNames("admin-config")).toEqual(
       expect.arrayContaining(["show", "currency", "log-channel", "admin-roles", "admin-roles-clear"])

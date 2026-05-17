@@ -382,6 +382,8 @@ pnpm handoff-check -- --database /var/lib/sakaba-master/sakaba-master.sqlite --j
 - 除外VC、除外ロールに該当していない
 - Botに `GuildVoiceStates` intent がある
 
+対象/除外VCやロールは `/admin-reward show` で確認し、必要に応じて `/admin-reward set` または `/admin-reward clear field:<対象> reason:<理由>` で調整します。
+
 日次上限はJST 0:00区切りです。UTC日付ではなく日本時間の日付で `voice_reward_grants.window_key` が集計されます。
 
 ### 本番envを確認したい

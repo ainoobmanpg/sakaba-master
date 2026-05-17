@@ -112,7 +112,7 @@ OKの目安:
 
 ## VC報酬
 
-VC報酬は `/admin-reward show` で確認し、必要な時だけ `/admin-reward set` で変更します。日次上限はJST 0:00区切りです。
+VC報酬は `/admin-reward show` で確認し、必要な時だけ `/admin-reward set` で変更します。対象VC、除外VC、対象ロール、除外ロールもDiscord UIで選択できます。設定を空へ戻す場合は `/admin-reward clear field:<対象> reason:<理由>` を使います。日次上限はJST 0:00区切りです。
 
 報酬が付かない時に見ること:
 
@@ -134,7 +134,7 @@ VC報酬は `/admin-reward show` で確認し、必要な時だけ `/admin-rewar
 
 メンバーは `/vc-rent name:<名前>` でレンタルVCを作成し、`/vc-extend id:<ID>` で延長し、`/vc-delete id:<ID>` で自分のレンタルVCを削除扱いにできます。
 
-管理者は `/admin-vc list` と `/admin-vc show id:<ID>` で状況を確認します。レンタルVC設定は `/admin-vc settings-show` で確認します。設定済みカテゴリを取得できない警告が出た場合や、レンタルVC作成カテゴリを未設定へ戻す場合は `/admin-vc settings-clear field:category reason:<理由>` を使います。削除や所有者変更は、理由を入れて `/admin-vc delete`、`/admin-vc owner` を使います。
+管理者は `/admin-vc list` と `/admin-vc show id:<ID>` で状況を確認します。レンタルVC設定は `/admin-vc settings-show` で確認します。設定済みカテゴリを取得できない警告が出た場合や、レンタルVC作成カテゴリを未設定へ戻す場合は `/admin-vc settings-clear field:category reason:<理由>` を使います。削除、無償延長、所有者変更は、理由を入れて `/admin-vc delete`、`/admin-vc extend`、`/admin-vc owner` を使います。管理者延長では所有者の残高は減りません。
 
 OKの目安:
 
