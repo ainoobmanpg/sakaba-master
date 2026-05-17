@@ -11,6 +11,7 @@
     "smoke-test:live": "pnpm build && node dist/smoke-test.js --live",
     "handoff-check": "pnpm build && node dist/handoff-check.js",
     "db-migrate": "pnpm build && node dist/db-migrate.js",
+    "setup": "node scripts/setup.mjs",
     "start": "node dist/index.js",
     "deploy-commands": "node dist/deploy-commands.js"
   },

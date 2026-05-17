@@ -134,6 +134,43 @@ Discord上では `/admin-config show` でDBに保存済みの管理者ロール�
 - コードやドキュメントを変更した後、Discordや本番DBへ触る前に確認します。
 - サーバー作業の前に、TypeScript、テスト、ビルドが通ることを見ます。
 
+非技術者向けのローカル導入では、対話式セットアップCLIを使えます。
+
+```bash
+pnpm run setup
+```
+
+Linux / macOS では `./scripts/setup.sh`、Windows PowerShell では `.\scripts\setup.ps1` も使えます。CLIは `.env` がなければ `.env.example` から作成し、必須項目、Node.js 20以上、pnpm、`pnpm install --frozen-lockfile`、`pnpm typecheck`、`pnpm build`、`pnpm smoke-test` を確認します。`DISCORD_TOKEN` は入力中も更新サマリにも表示しません。
+
+CLIは安全な初期確認に限定します。`pnpm deploy-commands`、`pnpm start`、`pnpm smoke-test:live`、systemdの作成や再起動、本番env編集、本番SQLite DBの読み書き、`db-migrate --apply`、Discordチャンネル作成、権限変更、Bot招待は自動実行しません。ここから先は、操作の意味を理解している担当者がこのRUNBOOKに沿って進めます。
+
+読み取り専用で不足だけ確認する場合:
+
+```bash
+pnpm run setup -- --check-only
+```
+
+CIや技術者確認で対話入力を無効にする場合:
+
+```bash
+pnpm run setup -- --no-input
+```
+
+本番前に危険な自動操作なしで注意点だけ確認する場合:
+
+```bash
+pnpm run setup -- --mode production-check
+```
+
+`production-check` は `.env` を作成・更新せず、`pnpm install`、`pnpm typecheck`、`pnpm build`、`pnpm smoke-test` も実行しません。確認する注意点は次です。
+
+- `ADMIN_ALLOW_ALL=true`
+- `ADMIN_ROLE_IDS` 未設定
+- `LOG_CHANNEL_ID` 未設定
+- `DATABASE_PATH` が `./sakaba.sqlite`、相対パス、`/tmp` 配下などローカルDB向けに見える状態
+
+この結果は「本番へ進めてよい」という承認ではありません。Developer Portal、Bot招待、ロール順、レンタルVCカテゴリ権限、ログ公開範囲、DBバックアップ、`db-migrate --dry-run`、必要な場合の `pnpm smoke-test:live` は手動で確認します。
+
 ```bash
 pnpm install --frozen-lockfile
 pnpm typecheck

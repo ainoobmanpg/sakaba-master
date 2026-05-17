@@ -38,6 +38,22 @@ Discordサーバー内の経済、銀行、送金、VC報酬、レンタルVCを
 
 ## ローカル開発
 
+非技術者向けの入口として、対話式セットアップCLIを用意しています。Node.js 20以上と pnpm が使える状態で、次を実行します。
+
+```bash
+pnpm run setup
+```
+
+CLIは `.env` の作成と不足確認、`pnpm install --frozen-lockfile`、`pnpm typecheck`、`pnpm build`、`pnpm smoke-test` までを行います。`--check-only` はファイルを更新せず、`--no-input` は対話入力を使わずに確認します。本番前の読み取り専用確認だけをしたい場合は次を使います。
+
+```bash
+pnpm run setup -- --mode production-check
+```
+
+`production-check` は `ADMIN_ALLOW_ALL=true`、管理者ロール未設定、ログチャンネル未設定、ローカルDB向けに見える `DATABASE_PATH` を注意として表示します。`pnpm deploy-commands`、Bot起動、`pnpm smoke-test:live`、systemd操作、本番env編集、本番DB操作、Discord権限変更は自動実行しません。
+
+技術者が手で確認する場合:
+
 ```bash
 pnpm install --frozen-lockfile
 cp .env.example .env

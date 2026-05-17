@@ -36,6 +36,14 @@ HTMLまたはJSONのレポートを残す場合:
 pnpm smoke-test -- --json reports/smoke-test.json --html reports/smoke-test.html
 ```
 
+セットアップCLI自体の回帰確認は `tests/setup-cli.test.ts` で行います。`.env` の作成・非上書き、`--check-only` の非更新、`--no-input` と非TTYでの失敗、Snowflake形式の簡易検証、`DISCORD_TOKEN` 非表示、`--mode local` の安全なコマンド列、`--mode production-check` の読み取り専用注意表示、Linux/macOSとPowerShellのラッパー入口を検証します。
+
+セットアップCLIを変更した場合は、少なくとも次を実行します。
+
+```bash
+pnpm test -- tests/setup-cli.test.ts
+```
+
 ## 実Discord読み取り確認
 
 実Discordの読み取り確認（Discord REST API）を行い、対象サーバーでBotとスラッシュコマンドが見えるかを確認します。状態変更は行いません。

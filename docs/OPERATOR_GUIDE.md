@@ -10,6 +10,26 @@
 - `ADMIN_ALLOW_ALL=true` は開発確認や一時復旧用です。通常運用では管理者ロールを設定して使います。
 - 迷ったら操作を止め、画面の表示、使ったコマンド、対象ユーザー、時刻、ログチャンネルの投稿有無を控えて相談します。
 
+## 最初にCLIを使う場合
+
+ローカルPCで最初の確認を進める場合は、技術者に Node.js 20以上と pnpm を用意してもらったうえで、リポジトリ直下で次を実行します。
+
+```bash
+pnpm run setup
+```
+
+Linux / macOS では `./scripts/setup.sh`、Windows PowerShell では `.\scripts\setup.ps1` からも同じCLIを起動できます。
+
+CLIは `.env` の作成、不足項目の入力、ローカル確認を案内します。Botトークンは画面に再表示されません。読み取り専用で不足だけ確認したい場合は `pnpm run setup -- --check-only`、対話入力なしで確認したい場合は `pnpm run setup -- --no-input` を使います。
+
+本番前の注意点だけを見る場合は、技術者に次を実行してもらいます。
+
+```bash
+pnpm run setup -- --mode production-check
+```
+
+この確認は、一時管理モード、管理者ロール、ログチャンネル、DBパスの注意を表示するだけです。`pnpm deploy-commands`、Bot起動、`pnpm smoke-test:live`、systemd操作、本番envや本番DBの操作、Discord権限変更は自動実行しないため、CLIの最後に表示されるDiscord上の確認コマンドまで進めたら、以降はこのガイドと [OPERATIONS.md](OPERATIONS.md) を理解している人に引き継いでください。
+
 ## 初期確認
 
 管理者用チャンネルで次を確認します。
