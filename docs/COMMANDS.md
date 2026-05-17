@@ -49,7 +49,7 @@
 | `/admin-maintenance run` | `reason` | 期限切れ/無人レンタルVC削除とVC報酬チェックを手動実行します。 |
 | `/admin-config show` | なし | 通貨名、ログチャンネル、管理者ロール、一時管理モードを確認します。 |
 | `/admin-config currency` | `name`, `reason` | 通貨名を更新します。過去の取引履歴に保存済みの通貨名（`currency_name_snapshot`）は変わりません。 |
-| `/admin-config log-channel` | `channel`, `reason` | 公開ログ送信先チャンネルを更新します。 |
+| `/admin-config log-channel` | `channel`, `reason` | 公開ログ送信先チャンネルを更新します。送信可能なテキストチャンネルだけ指定できます。 |
 | `/admin-config admin-roles` | `roles`, `reason` | 管理者ロールID一覧をカンマ区切りの指定値で上書きします。各IDは17から20桁のSnowflake形式が必要です。 |
 
 ## 運用確認の流れ
@@ -68,4 +68,5 @@
 
 - `/admin-maintenance run` は定期処理の復旧補助です。報酬を人工的に発生させるテスト専用コマンドではありません。
 - レンタルVC作成カテゴリでBotに `チャンネルの管理` がない場合、`/vc-rent` はDiscordチャンネル作成に失敗し、支払いは返金されます。
+- レンタルVC所有者には、作成されたVCを利用するための閲覧、接続、発言などの権限だけを明示付与します。チャンネル管理、削除、名前変更、メンバー管理はBotコマンド経由で行います。
 - ログチャンネルが未設定、または送信に失敗しても、DB上の監査ログを正としてコマンド自体は継続します。

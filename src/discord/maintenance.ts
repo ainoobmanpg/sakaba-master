@@ -23,9 +23,13 @@ export class MaintenanceTasks {
   }
 
   start(): void {
-    void this.runOnce();
+    void this.runOnce().catch((error) => {
+      console.error("メンテナンス処理に失敗しました。", error);
+    });
     setInterval(() => {
-      void this.runOnce();
+      void this.runOnce().catch((error) => {
+        console.error("メンテナンス処理に失敗しました。", error);
+      });
     }, 60_000);
   }
 
@@ -62,7 +66,7 @@ export class MaintenanceTasks {
       seen.add(rental.id);
       this.rentals.markDeleted(rental.id, "system", "expired");
       expiredRentals += 1;
-      await this.tryDeleteDiscordChannel(rental.channel_id);
+      await this.tryDeleteRentalDiscordChannel(rental.id, rental.channel_id, "system");
     }
 
     for (const rental of this.rentals.listEmpty(now)) {
@@ -70,20 +74,39 @@ export class MaintenanceTasks {
       seen.add(rental.id);
       this.rentals.markDeleted(rental.id, "system", "empty_deleted");
       emptyRentals += 1;
-      await this.tryDeleteDiscordChannel(rental.channel_id);
+      await this.tryDeleteRentalDiscordChannel(rental.id, rental.channel_id, "system");
+    }
+
+    for (const rental of this.rentals.listPendingDiscordDeletion()) {
+      if (seen.has(rental.id)) continue;
+      seen.add(rental.id);
+      await this.tryDeleteRentalDiscordChannel(rental.id, rental.channel_id, "system");
     }
 
     return { expiredRentals, emptyRentals };
   }
 
-  private async tryDeleteDiscordChannel(channelId: string | null): Promise<void> {
+  private async tryDeleteRentalDiscordChannel(rentalVoiceChannelId: number, channelId: string | null, actorUserId: string): Promise<void> {
     if (!channelId) return;
     try {
       const channel = await this.client.channels.fetch(channelId);
-      if (channel?.isDMBased()) return;
-      await channel?.delete();
-    } catch {
-      // DB上の削除イベントを正とし、Discord API失敗は次回調査対象にする。
+      if (channel?.isDMBased()) {
+        this.rentals.recordDiscordDeletionFailure(rentalVoiceChannelId, actorUserId, "DMチャンネルは削除対象外です。");
+        return;
+      }
+      if (channel) {
+        await channel.delete();
+      }
+      this.rentals.recordDiscordDeletionSuccess(rentalVoiceChannelId, actorUserId, channelId);
+    } catch (error) {
+      this.rentals.recordDiscordDeletionFailure(rentalVoiceChannelId, actorUserId, formatDeletionError(error));
     }
   }
+}
+
+function formatDeletionError(error: unknown): string {
+  if (error instanceof Error && error.message) {
+    return error.message.slice(0, 200);
+  }
+  return "Discordチャンネル削除に失敗しました。";
 }

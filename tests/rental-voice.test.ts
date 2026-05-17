@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Client } from "discord.js";
+import { ChannelType, PermissionFlagsBits } from "discord.js";
 import { openMemoryDatabase } from "../src/db/database.js";
+import { CommandHandlers } from "../src/discord/handlers.js";
 import { MaintenanceTasks } from "../src/discord/maintenance.js";
 import { VoiceStateRewardTracker } from "../src/discord/voice-state-rewards.js";
 import { EconomyService } from "../src/services/economy-service.js";
@@ -144,6 +146,70 @@ describe("rental voice service", () => {
     expect(rentals.getRental(empty.id).status).toBe("empty_deleted");
   });
 
+  it("records failed Discord deletion and retries it during maintenance", async () => {
+    const { db, rentals } = setup();
+    const expired = rentals.startCreationPayment("guild", "alice", "削除再試行");
+    rentals.completeCreation(expired.id, "channel-retry", new Date("2026-05-12T23:00:00.000Z"));
+    let fetchCount = 0;
+    const client = {
+      guilds: { fetch: async () => ({ id: "guild" }) },
+      channels: {
+        fetch: async () => {
+          fetchCount += 1;
+          if (fetchCount === 1) throw new Error("Missing Permissions");
+          return {
+            isDMBased: () => false,
+            delete: async () => undefined
+          };
+        }
+      }
+    } as unknown as Client;
+    const maintenance = new MaintenanceTasks(
+      db,
+      client,
+      { processGuild: async () => 0 } as unknown as VoiceStateRewardTracker,
+      "guild"
+    );
+
+    await expect(maintenance.runOnce(new Date("2026-05-13T00:30:00.000Z"))).resolves.toMatchObject({ expiredRentals: 1 });
+    expect(rentals.getRental(expired.id)).toMatchObject({ status: "expired", channel_id: "channel-retry" });
+    expect(
+      db.prepare("SELECT COUNT(*) AS count FROM rental_voice_events WHERE type = 'discord_delete_failed'").get()
+    ).toEqual({ count: 1 });
+
+    await expect(maintenance.runOnce(new Date("2026-05-13T00:31:00.000Z"))).resolves.toMatchObject({ expiredRentals: 0 });
+    expect(rentals.getRental(expired.id).channel_id).toBeNull();
+    expect(
+      db.prepare("SELECT COUNT(*) AS count FROM rental_voice_events WHERE type = 'discord_delete_succeeded'").get()
+    ).toEqual({ count: 1 });
+  });
+
+  it("resets maintenance running flag after a failure so the next tick can run", async () => {
+    const { db } = setup();
+    let shouldFail = true;
+    const client = {
+      guilds: { fetch: async () => ({ id: "guild" }) },
+      channels: { fetch: async () => null }
+    } as unknown as Client;
+    const voiceRewards = {
+      processGuild: async () => {
+        if (shouldFail) {
+          shouldFail = false;
+          throw new Error("checkpoint failed");
+        }
+        return 3;
+      }
+    } as unknown as VoiceStateRewardTracker;
+    const maintenance = new MaintenanceTasks(db, client, voiceRewards, "guild");
+
+    await expect(maintenance.runOnce(new Date("2026-05-13T00:00:00.000Z"))).rejects.toThrow("checkpoint failed");
+    await expect(maintenance.runOnce(new Date("2026-05-13T00:01:00.000Z"))).resolves.toEqual({
+      expiredRentals: 0,
+      emptyRentals: 0,
+      voiceRewardSessions: 3
+    });
+  });
+
   it("skips overlapping maintenance runs", async () => {
     const { db } = setup();
     let release!: () => void;
@@ -187,6 +253,54 @@ describe("rental voice service", () => {
     tracker.handle(voiceState({ channelId: null, memberCount: 0 }), voiceState({ channelId: "channel-1", memberCount: 1 }));
     expect(rentals.getRental(rental.id).last_empty_at).toBeNull();
   });
+
+  it("grants only usage permissions to rental VC owner during Discord channel creation", async () => {
+    const { db, economy } = setup();
+    economy.adminAdjust({
+      guildId: "guild",
+      targetUserId: "owner",
+      actorUserId: "admin",
+      account: "wallet",
+      mode: "grant",
+      amount: 100,
+      reason: "作成テスト"
+    });
+    type CreateOptions = {
+      name: string;
+      type: ChannelType;
+      permissionOverwrites?: Array<{ id: string; allow: bigint[] }>;
+    };
+    const createdOptions: CreateOptions[] = [];
+    const guild = {
+      channels: {
+        create: async (options: CreateOptions) => {
+          createdOptions.push(options);
+          return { id: "voice-created" };
+        }
+      }
+    };
+    const client = { user: { id: "bot" }, channels: { fetch: async () => null } } as never;
+    const handlers = new CommandHandlers(db, client, { adminAllowAll: true });
+    const rent = rentalInteraction("vc-rent", { strings: { name: "作業部屋" }, guild, userId: "owner" });
+
+    await handlers.handle(rent as never);
+
+    const createOptions = createdOptions[0];
+    expect(createOptions).toBeDefined();
+    const ownerOverwrite = createOptions?.permissionOverwrites?.find((overwrite: { id: string }) => overwrite.id === "owner");
+    expect(ownerOverwrite?.allow).toEqual(
+      expect.arrayContaining([
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.Connect,
+        PermissionFlagsBits.Speak,
+        PermissionFlagsBits.Stream,
+        PermissionFlagsBits.UseVAD
+      ])
+    );
+    expect(ownerOverwrite?.allow).not.toContain(PermissionFlagsBits.ManageChannels);
+    expect(ownerOverwrite?.allow).not.toContain(PermissionFlagsBits.ManageRoles);
+    expect(rent.replyContent).toContain("レンタルVCを作成しました。");
+  });
 });
 
 function voiceState(input: { channelId: string | null; memberCount: number }) {
@@ -212,4 +326,49 @@ function voiceState(input: { channelId: string | null; memberCount: number }) {
       }
     }
   } as never;
+}
+
+function rentalInteraction(
+  commandName: string,
+  values: {
+    strings?: Record<string, string>;
+    integers?: Record<string, number>;
+    guild?: unknown;
+    userId?: string;
+  }
+) {
+  const commandInteraction = {
+    commandName,
+    guildId: "guild",
+    guild: values.guild,
+    user: { id: values.userId ?? "alice", username: values.userId ?? "alice" },
+    member: { roles: [] },
+    memberPermissions: { has: () => false },
+    deferred: false,
+    replied: false,
+    replyContent: "",
+    options: {
+      getString: (name: string, required?: boolean) => {
+        const value = values.strings?.[name] ?? null;
+        if (required && value === null) throw new Error(`missing string ${name}`);
+        return value;
+      },
+      getInteger: (name: string, required?: boolean) => {
+        const value = values.integers?.[name] ?? null;
+        if (required && value === null) throw new Error(`missing integer ${name}`);
+        return value;
+      }
+    },
+    deferReply: async () => {
+      commandInteraction.deferred = true;
+    },
+    reply: async (message: { content: string }) => {
+      commandInteraction.replied = true;
+      commandInteraction.replyContent = message.content;
+    },
+    followUp: async (message: { content: string }) => {
+      commandInteraction.replyContent = message.content;
+    }
+  };
+  return commandInteraction;
 }

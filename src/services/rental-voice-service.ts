@@ -181,6 +181,22 @@ export class RentalVoiceService {
     this.createEvent(rental.guild_id, rental.id, type, actorUserId, rental.owner_user_id, {});
   }
 
+  recordDiscordDeletionSuccess(rentalVoiceChannelId: number, actorUserId: string, channelId: string): void {
+    const rental = this.getRental(rentalVoiceChannelId);
+    this.db
+      .prepare("UPDATE rental_voice_channels SET channel_id = NULL, updated_at = ? WHERE id = ?")
+      .run(nowIso(), rental.id);
+    this.createEvent(rental.guild_id, rental.id, "discord_delete_succeeded", actorUserId, rental.owner_user_id, { channelId });
+  }
+
+  recordDiscordDeletionFailure(rentalVoiceChannelId: number, actorUserId: string, reason: string): void {
+    const rental = this.getRental(rentalVoiceChannelId);
+    this.createEvent(rental.guild_id, rental.id, "discord_delete_failed", actorUserId, rental.owner_user_id, {
+      channelId: rental.channel_id,
+      reason: reason.slice(0, 200)
+    });
+  }
+
   changeOwner(rentalVoiceChannelId: number, actorUserId: string, newOwnerUserId: string, reason: string): RentalVoiceChannelRow {
     const rental = this.getRental(rentalVoiceChannelId);
     this.db
@@ -256,6 +272,18 @@ export class RentalVoiceService {
            AND datetime(c.last_empty_at, '+' || s.delete_when_empty_minutes || ' minutes') <= datetime(?)`
       )
       .all(now.toISOString()) as RentalVoiceChannelRow[];
+  }
+
+  listPendingDiscordDeletion(): RentalVoiceChannelRow[] {
+    return this.db
+      .prepare(
+        `SELECT *
+         FROM rental_voice_channels
+         WHERE channel_id IS NOT NULL
+           AND status IN ('owner_deleted', 'admin_deleted', 'expired', 'empty_deleted')
+         ORDER BY updated_at ASC, id ASC`
+      )
+      .all() as RentalVoiceChannelRow[];
   }
 
   listRentals(guildId: string, limit = 20): RentalVoiceChannelRow[] {

@@ -35,7 +35,11 @@ client.on("interactionCreate", async (interaction) => {
 });
 
 client.on("voiceStateUpdate", (oldState, newState) => {
-  voiceRewards.handle(oldState, newState);
+  try {
+    voiceRewards.handle(oldState, newState);
+  } catch (error) {
+    console.error("voiceStateUpdate の処理に失敗しました。", error);
+  }
 });
 
 await client.login(config.discordToken);

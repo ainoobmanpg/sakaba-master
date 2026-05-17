@@ -86,6 +86,15 @@ Bot権限:
 
 `ADMIN_ALLOW_ALL=true` のまま実運用しません。初期確認後、Snowflake形式の実管理者ロールを設定して `ADMIN_ALLOW_ALL=false` に戻します。
 
+本番起動時に `NODE_ENV=production` かつ `ADMIN_ALLOW_ALL=true` の場合、Botは起動ログへ強い警告を出します。これは起動を止めるものではありませんが、初期確認や復旧の一時状態として扱い、通常運用前に次を確認してください。
+
+```bash
+grep -q '^ADMIN_ALLOW_ALL=true$' /etc/sakaba-master/sakaba-master.env && echo 'admin-allow-all-enabled'
+grep -q '^ADMIN_ROLE_IDS=[0-9]' /etc/sakaba-master/sakaba-master.env && echo 'admin-role-ids-configured'
+```
+
+Discord上では `/admin-config show` でDBに保存済みの管理者ロールと一時管理モードを確認します。開発鯖での調整が終わったら、`/admin-config admin-roles roles:<管理者ロールID> reason:本番管理者ロール設定` でDB設定を保存し、envの `ADMIN_ALLOW_ALL=false` へ切り替えてからサービスを再起動します。
+
 ## ローカル確認
 
 ```bash
@@ -217,6 +226,14 @@ pnpm handoff-check -- --database /var/lib/sakaba-master/sakaba-master.sqlite --j
 ### ログチャンネルへ送信されない
 
 `/admin-config show` でログチャンネルIDを確認し、Botにチャンネル閲覧と送信権限があるか確認します。送信失敗時もDBの監査ログを正とします。
+
+`/admin-config log-channel` は送信可能なテキストチャンネルだけ保存します。VC、カテゴリ、Botに送信権限がないチャンネルは拒否されます。保存済みチャンネルが削除された、または一時的に取得できない場合でも、送金などDB操作済みのコマンドは失敗扱いにしません。
+
+### レンタルVCのDiscordチャンネル削除に失敗する
+
+レンタルVCの期限切れ、無人削除、所有者削除、管理者削除でDiscordチャンネル削除に失敗した場合も、DB上のレンタルVC状態と `rental_voice_events` を正として残します。削除失敗は `discord_delete_failed` イベントに記録され、`channel_id` が残っている削除済みレンタルVCは定期メンテナンスで再試行されます。
+
+権限を直した後、すぐ確認したい場合は `/admin-maintenance run reason:レンタルVC削除再試行` を実行します。成功すると `discord_delete_succeeded` イベントが記録され、再試行対象から外れます。
 
 ### VC報酬が付与されない
 

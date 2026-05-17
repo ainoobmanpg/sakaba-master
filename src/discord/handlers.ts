@@ -1,5 +1,5 @@
-import type { ChatInputCommandInteraction, Client } from "discord.js";
-import { ChannelType } from "discord.js";
+import type { ChatInputCommandInteraction, Client, PermissionsBitField } from "discord.js";
+import { ChannelType, PermissionFlagsBits } from "discord.js";
 import type { SqliteDatabase } from "../db/database.js";
 import type { AdminAuditLogRow, RentalVoiceChannelRow, VoiceRewardSettingsRow } from "../db/rows.js";
 import { DomainError } from "../shared/errors.js";
@@ -14,6 +14,13 @@ import { isAdmin } from "./permissions.js";
 type MaintenanceRunner = {
   runOnce(now?: Date): Promise<MaintenanceRunResult>;
 };
+
+interface ResolvedLogChannel {
+  id: string;
+  guildId?: string | null;
+  send?: unknown;
+  permissionsFor?: (userId: string) => PermissionsBitField | { has(permission: bigint): boolean } | null;
+}
 
 const TRANSACTION_TYPE_LABELS: Record<string, string> = {
   transfer: "送金",
@@ -67,7 +74,9 @@ const RENTAL_EVENT_LABELS: Record<string, string> = {
   admin_deleted: "管理者による削除",
   expired: "期限切れ",
   empty_deleted: "無人による削除",
-  owner_changed: "所有者変更"
+  owner_changed: "所有者変更",
+  discord_delete_succeeded: "Discordチャンネル削除成功",
+  discord_delete_failed: "Discordチャンネル削除失敗"
 };
 
 const PURCHASE_MODE_LABELS: Record<string, string> = {
@@ -275,7 +284,19 @@ export class CommandHandlers {
       const channel = await guild.channels.create({
         name,
         type: ChannelType.GuildVoice,
-        parent: settings.category_id ?? undefined
+        parent: settings.category_id ?? undefined,
+        permissionOverwrites: [
+          {
+            id: interaction.user.id,
+            allow: [
+              PermissionFlagsBits.ViewChannel,
+              PermissionFlagsBits.Connect,
+              PermissionFlagsBits.Speak,
+              PermissionFlagsBits.Stream,
+              PermissionFlagsBits.UseVAD
+            ]
+          }
+        ]
       });
       const activeRental = this.rentals.completeCreation(rental.id, channel.id);
       activeRentalId = activeRental.id;
@@ -300,7 +321,7 @@ export class CommandHandlers {
       throw new DomainError("自分のレンタルVCだけ削除できます。", "not_owner");
     }
     this.rentals.markDeleted(rentalId, interaction.user.id, "owner_deleted");
-    await this.tryDeleteDiscordChannel(rental.channel_id);
+    await this.tryDeleteRentalDiscordChannel(rentalId, rental.channel_id, interaction.user.id);
     await replyEphemeral(interaction, "レンタルVCを削除扱いにしました。");
   }
 
@@ -434,7 +455,7 @@ export class CommandHandlers {
     const reason = interaction.options.getString("reason", true);
     const before = this.rentals.getRentalForGuild(guildId, rentalId);
     this.rentals.markDeleted(rentalId, interaction.user.id, "admin_deleted");
-    await this.tryDeleteDiscordChannel(before.channel_id);
+    await this.tryDeleteRentalDiscordChannel(rentalId, before.channel_id, interaction.user.id);
     this.economy.createAdminAudit({
       guildId,
       actorUserId: interaction.user.id,
@@ -530,8 +551,10 @@ export class CommandHandlers {
     if (subcommand === "log-channel") {
       const reason = interaction.options.getString("reason", true);
       const before = this.settings.getGuildSettings(interaction.guildId as string);
+      const channel = interaction.options.getChannel("channel", true);
+      this.assertLogChannelSendable(channel, interaction);
       this.settings.updateGuildSettings(interaction.guildId as string, {
-        log_channel_id: interaction.options.getChannel("channel", true).id
+        log_channel_id: channel.id
       });
       const after = this.settings.getGuildSettings(interaction.guildId as string);
       this.economy.createAdminAudit({
@@ -595,21 +618,27 @@ export class CommandHandlers {
   private async getLogChannel(guildId: string): Promise<SendableChannel | null> {
     const logChannelId = this.settings.getGuildSettings(guildId).log_channel_id;
     if (!logChannelId) return null;
-    const channel = await this.client.channels.fetch(logChannelId);
+    const channel = await this.client.channels.fetch(logChannelId).catch(() => null);
     if (channel && "send" in channel && typeof channel.send === "function") {
       return channel as SendableChannel;
     }
     return null;
   }
 
-  private async tryDeleteDiscordChannel(channelId: string | null): Promise<void> {
+  private async tryDeleteRentalDiscordChannel(rentalVoiceChannelId: number, channelId: string | null, actorUserId: string): Promise<void> {
     if (!channelId) return;
     try {
       const channel = await this.client.channels.fetch(channelId);
-      if (channel?.isDMBased()) return;
-      await channel?.delete();
-    } catch {
-      // Discord API失敗はDB上の rental_voice_events/admin_audit_logs を正として残す。
+      if (channel?.isDMBased()) {
+        this.rentals.recordDiscordDeletionFailure(rentalVoiceChannelId, actorUserId, "DMチャンネルは削除対象外です。");
+        return;
+      }
+      if (channel) {
+        await channel.delete();
+      }
+      this.rentals.recordDiscordDeletionSuccess(rentalVoiceChannelId, actorUserId, channelId);
+    } catch (error) {
+      this.rentals.recordDiscordDeletionFailure(rentalVoiceChannelId, actorUserId, this.formatDeletionError(error));
     }
   }
 
@@ -811,5 +840,27 @@ export class CommandHandlers {
 
   private isSnowflake(value: string): boolean {
     return /^\d{17,20}$/.test(value);
+  }
+
+  private assertLogChannelSendable(channel: ResolvedLogChannel, interaction: ChatInputCommandInteraction): void {
+    if (!("send" in channel) || typeof channel.send !== "function") {
+      throw new DomainError("ログチャンネルには送信可能なテキストチャンネルを指定してください。", "invalid_log_channel");
+    }
+    const botId = this.client.user?.id;
+    if (!botId) return;
+    const permissions = channel.permissionsFor?.(botId);
+    if (permissions && !permissions.has(PermissionFlagsBits.SendMessages)) {
+      throw new DomainError("Botがメッセージを送信できるチャンネルを指定してください。", "log_channel_not_sendable");
+    }
+    if (interaction.guildId && channel.guildId && channel.guildId !== interaction.guildId) {
+      throw new DomainError("このサーバーのチャンネルだけ指定できます。", "invalid_log_channel_guild");
+    }
+  }
+
+  private formatDeletionError(error: unknown): string {
+    if (error instanceof Error && error.message) {
+      return error.message.slice(0, 200);
+    }
+    return "Discordチャンネル削除に失敗しました。";
   }
 }

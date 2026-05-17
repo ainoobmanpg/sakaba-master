@@ -53,6 +53,71 @@ describe("admin command input validation", () => {
     expect(new SettingsService(db).getRentalVoiceSettings("guild").category_id).toBe("123456789012345678");
   });
 
+  it("accepts only sendable text channels for log output", async () => {
+    const { db, handlers } = setup();
+
+    await expectReply(
+      handlers,
+      interaction("admin-config", "log-channel", {
+        strings: { reason: "ログ設定" },
+        channels: { channel: sendableTextChannel("123456789012345678") }
+      }),
+      "ログチャンネルを更新しました。"
+    );
+    expect(new SettingsService(db).getGuildSettings("guild").log_channel_id).toBe("123456789012345678");
+
+    await expectReply(
+      handlers,
+      interaction("admin-config", "log-channel", {
+        strings: { reason: "VCは不可" },
+        channels: { channel: { id: "123456789012345679", guildId: "guild", type: ChannelType.GuildVoice } }
+      }),
+      "ログチャンネルには送信可能なテキストチャンネルを指定してください。"
+    );
+
+    await expectReply(
+      handlers,
+      interaction("admin-config", "log-channel", {
+        strings: { reason: "権限不足" },
+        channels: { channel: sendableTextChannel("123456789012345680", false) }
+      }),
+      "Botがメッセージを送信できるチャンネルを指定してください。"
+    );
+  });
+
+  it("keeps pay command successful when configured log channel cannot be fetched", async () => {
+    const { db, handlers } = setup({
+      client: {
+        user: { id: "bot" },
+        channels: {
+          fetch: async () => {
+            throw new Error("missing access");
+          }
+        }
+      } as never
+    });
+    const settings = new SettingsService(db);
+    settings.updateGuildSettings("guild", { log_channel_id: "123456789012345678" });
+    new EconomyService(db).adminAdjust({
+      guildId: "guild",
+      targetUserId: "admin",
+      actorUserId: "admin",
+      account: "wallet",
+      mode: "grant",
+      amount: 100,
+      reason: "送金準備"
+    });
+
+    const pay = interaction("pay", "", {
+      integers: { amount: 25 },
+      users: { user: { id: "alice", username: "alice" } }
+    });
+    await handlers.handle(pay as never);
+
+    expect(pay.replyContent).toBe("alice へ 25 送金しました。");
+    expect(new EconomyService(db).getBalance("guild", "admin").wallet).toBe(75);
+  });
+
   it("formats transaction and audit histories with Japanese labels", async () => {
     const { db, handlers } = setup();
     const economy = new EconomyService(db);
@@ -107,10 +172,15 @@ describe("admin command input validation", () => {
   });
 });
 
-function setup() {
+function setup(options: { client?: never } = {}) {
   const db = openMemoryDatabase();
   new SettingsService(db).bootstrapGuild({ guildId: "guild" });
-  const client = { channels: { fetch: async () => null } } as never;
+  const client =
+    options.client ??
+    ({
+      user: { id: "bot" },
+      channels: { fetch: async () => null }
+    } as never);
   return { db, handlers: new CommandHandlers(db, client, { adminAllowAll: true }) };
 }
 
@@ -125,7 +195,7 @@ function interaction(
   values: {
     strings?: Record<string, string>;
     integers?: Record<string, number>;
-    channels?: Record<string, { id: string; type: ChannelType }>;
+    channels?: Record<string, { id: string; type: ChannelType; guildId?: string; send?: unknown; permissionsFor?: unknown }>;
     users?: Record<string, { id: string; username: string }>;
   }
 ) {
@@ -170,4 +240,14 @@ function interaction(
     }
   };
   return commandInteraction;
+}
+
+function sendableTextChannel(id: string, canSend = true) {
+  return {
+    id,
+    guildId: "guild",
+    type: ChannelType.GuildText,
+    send: async () => undefined,
+    permissionsFor: () => ({ has: () => canSend })
+  };
 }

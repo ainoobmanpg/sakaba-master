@@ -226,7 +226,13 @@ export const commandBuilders = [
       subcommand
         .setName("log-channel")
         .setDescription("ログチャンネルを変更します")
-        .addChannelOption((option) => option.setName("channel").setDescription("ログチャンネル").setRequired(true))
+        .addChannelOption((option) =>
+          option
+            .setName("channel")
+            .setDescription("ログチャンネル")
+            .setRequired(true)
+            .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+        )
         .addStringOption((option) => option.setName("reason").setDescription("理由").setRequired(true))
     )
     .addSubcommand((subcommand) =>

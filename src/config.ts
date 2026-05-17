@@ -34,7 +34,7 @@ function booleanFlag(value: string | undefined): boolean {
 }
 
 export function loadConfig(): AppConfig {
-  return {
+  const config = {
     appName: process.env.APP_NAME || "酒場のマスター",
     botDisplayName: process.env.BOT_DISPLAY_NAME || "酒場のマスター",
     discordToken: required("DISCORD_TOKEN"),
@@ -45,4 +45,16 @@ export function loadConfig(): AppConfig {
     adminAllowAll: booleanFlag(process.env.ADMIN_ALLOW_ALL),
     logChannelId: process.env.LOG_CHANNEL_ID || null
   };
+  warnUnsafeProductionConfig(config);
+  return config;
+}
+
+export function warnUnsafeProductionConfig(config: Pick<AppConfig, "adminAllowAll">, env = process.env.NODE_ENV): void {
+  if (env !== "production" || !config.adminAllowAll) return;
+  console.warn(
+    [
+      "警告: NODE_ENV=production で ADMIN_ALLOW_ALL=true が有効です。",
+      "一時的な初期確認または復旧時だけに限定し、実運用前に ADMIN_ROLE_IDS またはDBの管理者ロール設定へ切り替えてください。"
+    ].join(" ")
+  );
 }
