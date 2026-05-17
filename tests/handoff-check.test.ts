@@ -91,7 +91,7 @@ describe("handoff-check", () => {
         activeByGuild: [{ guildId: "guild", count: 1 }]
       }
     });
-    expect(snapshot.schemaMigrations.map((migration) => migration.version)).toEqual([1, 2]);
+    expect(snapshot.schemaMigrations.map((migration) => migration.version)).toEqual([1, 2, 3]);
   });
 
   it("fails when the database file does not exist", async () => {

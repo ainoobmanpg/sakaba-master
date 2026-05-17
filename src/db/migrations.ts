@@ -38,8 +38,22 @@ const migrations: Migration[] = [
           WHERE status = 'active';
       `);
     }
+  },
+  {
+    version: 3,
+    name: "admin_audit_discord_log_columns",
+    up: (db) => {
+      addColumnIfMissing(db, "admin_audit_logs", "discord_channel_id", "TEXT");
+      addColumnIfMissing(db, "admin_audit_logs", "discord_message_id", "TEXT");
+    }
   }
 ];
+
+function addColumnIfMissing(db: SqliteDatabase, tableName: string, columnName: string, definition: string): void {
+  const columns = db.prepare(`PRAGMA table_info(${tableName})`).all() as Array<{ name: string }>;
+  if (columns.some((column) => column.name === columnName)) return;
+  db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${definition}`);
+}
 
 export function applyMigrations(db: SqliteDatabase): void {
   db.exec(`

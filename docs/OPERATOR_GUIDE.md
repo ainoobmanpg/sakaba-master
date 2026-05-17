@@ -57,13 +57,13 @@ OKの目安:
 
 メンバーから残高確認を聞かれたら、本人に `/balance` を案内します。銀行だけを見たい場合は `/bank balance` です。
 
-送金について聞かれたら、本人に `/pay user:<相手> amount:<金額> reason:<理由>` を案内します。自己送金、0以下、残高不足、凍結中の送金は拒否されます。
+送金について聞かれたら、本人に `/pay user:<相手> amount:<金額> reason:<理由>` を案内します。自己送金、0以下、残高不足、凍結中の送金は拒否されます。送金成功時は受取人へDM通知を試みますが、DM拒否や失敗では送金自体は取り消されません。
 
-履歴確認を聞かれたら、本人には `/history`、管理者確認では `/admin-history transactions` を使います。個人残高や履歴は原則として本人または管理者だけに見える返信です。
+履歴確認を聞かれたら、本人には `/history`、管理者確認では `/admin-history transactions` を使います。個人残高や履歴は原則として本人または管理者だけに見える返信です。取引履歴には方向、財布差分、銀行差分、送金元、送金先が出ます。
 
 ## 管理者ロール
 
-管理者ロールは `/admin-config admin-roles roles:<ロールID> reason:<理由>` で設定します。変更後は `/admin-config show` で確認します。
+管理者ロールは `/admin-config admin-roles role1:<ロール> reason:<理由>` でDiscord UIから選択して設定します。複数ロールを使う場合は `role2` 以降も指定します。空へ戻す場合は `/admin-config admin-roles-clear reason:<理由>` を使います。変更後は `/admin-config show` で確認します。
 
 OKの目安:
 

@@ -1,14 +1,14 @@
-import type { ChatInputCommandInteraction, Client, PermissionsBitField } from "discord.js";
+import type { ChatInputCommandInteraction, Client, PermissionsBitField, Role, User } from "discord.js";
 import { ChannelType, MessageFlags, PermissionFlagsBits } from "discord.js";
 import type { SqliteDatabase } from "../db/database.js";
-import type { AdminAuditLogRow, RentalVoiceChannelRow, VoiceRewardSettingsRow } from "../db/rows.js";
+import type { AdminAuditLogRow, RentalVoiceChannelRow, TransactionRow, VoiceRewardSettingsRow } from "../db/rows.js";
 import { DomainError } from "../shared/errors.js";
 import { parseJsonArray, stringifyJson } from "../shared/json.js";
 import { EconomyService, type FreezeTarget } from "../services/economy-service.js";
 import { RentalVoiceService } from "../services/rental-voice-service.js";
 import { SettingsService } from "../services/settings-service.js";
 import type { MaintenanceRunResult } from "./maintenance.js";
-import { replyEphemeral, sendLog, type SendableChannel } from "./replies.js";
+import { replyEphemeral, sendLog, type SendableChannel, type SendLogResult } from "./replies.js";
 import { isAdmin } from "./permissions.js";
 
 type MaintenanceRunner = {
@@ -137,7 +137,9 @@ const DISPLAY_KEY_LABELS: Record<string, string> = {
   reason: "理由",
   expiredRentals: "期限切れVC削除数",
   emptyRentals: "無人VC削除数",
-  voiceRewardSessions: "VC報酬チェック対象セッション数"
+  voiceRewardSessions: "VC報酬チェック対象セッション数",
+  discordLog: "Discordログ",
+  error: "エラー"
 };
 
 const DISPLAY_VALUE_LABELS: Record<string, string> = {
@@ -148,7 +150,10 @@ const DISPLAY_VALUE_LABELS: Record<string, string> = {
   admin_command: "管理者コマンド",
   discord_api_failure: "Discord連携失敗",
   rental_voice_channel: "レンタルVC",
-  voice_reward_session: "VC報酬セッション"
+  voice_reward_session: "VC報酬セッション",
+  sent: "送信済み",
+  failed: "送信失敗",
+  not_configured: "未設定"
 };
 
 export class CommandHandlers {
@@ -260,12 +265,13 @@ export class CommandHandlers {
     const reason = interaction.options.getString("reason");
     this.economy.pay(guildId, interaction.user.id, target.id, amount, reason);
     await replyEphemeral(interaction, `${target.username} へ ${amount} 送金しました。`);
+    await this.notifyPayee(target, `${interaction.user.username} から ${amount}${this.settings.getCurrencyName(guildId)} を受け取りました。`);
     await sendLog(await this.getLogChannel(guildId), `${interaction.user.username} が ${target.username} へ送金しました。`);
   }
 
   private async history(interaction: ChatInputCommandInteraction): Promise<void> {
     const rows = this.economy.listUserTransactions(interaction.guildId as string, interaction.user.id, 10);
-    await replyEphemeral(interaction, this.formatTransactions(rows));
+    await replyEphemeral(interaction, this.formatTransactions(rows, interaction.user.id));
   }
 
   private async vcRent(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -332,7 +338,7 @@ export class CommandHandlers {
     const account = interaction.options.getString("account", true) as "wallet" | "bank";
     const amount = interaction.options.getInteger("amount", true);
     const reason = interaction.options.getString("reason", true);
-    this.economy.adminAdjust({
+    const auditLogId = this.economy.adminAdjust({
       guildId,
       targetUserId: target.id,
       actorUserId: interaction.user.id,
@@ -341,7 +347,13 @@ export class CommandHandlers {
       account,
       reason
     });
-    await replyEphemeral(interaction, "残高操作を記録しました。");
+    await this.replyAndAttachAdminAuditLog(
+      interaction,
+      "残高操作を記録しました。",
+      auditLogId,
+      guildId,
+      `${interaction.user.username} が ${target.username} の残高を操作しました。`
+    );
   }
 
   private async adminFreeze(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -363,11 +375,23 @@ export class CommandHandlers {
     const freezeTarget = interaction.options.getString("target", true) as FreezeTarget;
     const reason = interaction.options.getString("reason", true);
     if (subcommand === "freeze") {
-      this.economy.freeze(guildId, target.id, freezeTarget, interaction.user.id, reason);
-      await replyEphemeral(interaction, "凍結しました。");
+      const auditLogId = this.economy.freeze(guildId, target.id, freezeTarget, interaction.user.id, reason);
+      await this.replyAndAttachAdminAuditLog(
+        interaction,
+        "凍結しました。",
+        auditLogId,
+        guildId,
+        `${interaction.user.username} が ${target.username} を凍結しました。`
+      );
     } else {
-      this.economy.unfreeze(guildId, target.id, freezeTarget, interaction.user.id, reason);
-      await replyEphemeral(interaction, "凍結解除しました。");
+      const auditLogId = this.economy.unfreeze(guildId, target.id, freezeTarget, interaction.user.id, reason);
+      await this.replyAndAttachAdminAuditLog(
+        interaction,
+        "凍結解除しました。",
+        auditLogId,
+        guildId,
+        `${interaction.user.username} が ${target.username} の凍結を解除しました。`
+      );
     }
   }
 
@@ -383,7 +407,7 @@ export class CommandHandlers {
     }
     const target = interaction.options.getUser("user", true);
     const rows = this.economy.listAdminTransactions(guildId, target.id, limit);
-    await replyEphemeral(interaction, this.formatTransactions(rows));
+    await replyEphemeral(interaction, this.formatTransactions(rows, target.id));
   }
 
   private async adminVc(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -409,7 +433,7 @@ export class CommandHandlers {
       const reason = interaction.options.getString("reason", true);
       const before = this.rentals.getRentalForGuild(guildId, rentalId);
       const rental = this.rentals.extend(rentalId, interaction.user.id, { allowAdmin: true });
-      this.economy.createAdminAudit({
+      const auditLogId = this.economy.createAdminAudit({
         guildId,
         actorUserId: interaction.user.id,
         action: "admin_vc_extend",
@@ -419,7 +443,13 @@ export class CommandHandlers {
         after: rental,
         details: { rentalVoiceChannelId: rentalId }
       });
-      await replyEphemeral(interaction, `延長しました。期限: ${rental.expires_at ?? "未設定"}`);
+      await this.replyAndAttachAdminAuditLog(
+        interaction,
+        `延長しました。期限: ${rental.expires_at ?? "未設定"}`,
+        auditLogId,
+        guildId,
+        `${interaction.user.username} がレンタルVC #${rentalId} を延長しました。`
+      );
       return;
     }
     if (subcommand === "owner") {
@@ -427,8 +457,15 @@ export class CommandHandlers {
       const target = interaction.options.getUser("user", true);
       const reason = interaction.options.getString("reason", true);
       this.rentals.getRentalForGuild(guildId, rentalId);
-      this.rentals.changeOwner(rentalId, interaction.user.id, target.id, reason);
-      await replyEphemeral(interaction, "所有者を変更しました。");
+      const rental = this.rentals.changeOwner(rentalId, interaction.user.id, target.id, reason);
+      const auditLogId = rental.auditLogId;
+      await this.replyAndAttachAdminAuditLog(
+        interaction,
+        "所有者を変更しました。",
+        auditLogId,
+        guildId,
+        `${interaction.user.username} がレンタルVC #${rentalId} の所有者を変更しました。`
+      );
       return;
     }
     if (subcommand === "settings") {
@@ -445,7 +482,7 @@ export class CommandHandlers {
       this.assertHasPatch(patch, "変更項目を1つ以上指定してください。");
       this.settings.updateRentalVoiceSettings(guildId, patch);
       const after = this.settings.getRentalVoiceSettings(guildId);
-      this.economy.createAdminAudit({
+      const auditLogId = this.economy.createAdminAudit({
         guildId,
         actorUserId: interaction.user.id,
         action: "admin_vc_settings",
@@ -453,7 +490,13 @@ export class CommandHandlers {
         before,
         after
       });
-      await replyEphemeral(interaction, "レンタルVC設定を更新しました。");
+      await this.replyAndAttachAdminAuditLog(
+        interaction,
+        "レンタルVC設定を更新しました。",
+        auditLogId,
+        guildId,
+        `${interaction.user.username} がレンタルVC設定を更新しました。`
+      );
       return;
     }
     if (subcommand === "settings-clear") {
@@ -465,7 +508,7 @@ export class CommandHandlers {
       const before = this.settings.getRentalVoiceSettings(guildId);
       this.settings.updateRentalVoiceSettings(guildId, { category_id: null });
       const after = this.settings.getRentalVoiceSettings(guildId);
-      this.economy.createAdminAudit({
+      const auditLogId = this.economy.createAdminAudit({
         guildId,
         actorUserId: interaction.user.id,
         action: "admin_vc_settings",
@@ -473,7 +516,13 @@ export class CommandHandlers {
         before,
         after
       });
-      await replyEphemeral(interaction, "レンタルVC作成カテゴリを解除しました。");
+      await this.replyAndAttachAdminAuditLog(
+        interaction,
+        "レンタルVC作成カテゴリを解除しました。",
+        auditLogId,
+        guildId,
+        `${interaction.user.username} がレンタルVC作成カテゴリを解除しました。`
+      );
       return;
     }
     const rentalId = interaction.options.getInteger("id", true);
@@ -481,7 +530,7 @@ export class CommandHandlers {
     const before = this.rentals.getRentalForGuild(guildId, rentalId);
     this.rentals.markDeleted(rentalId, interaction.user.id, "admin_deleted");
     await this.tryDeleteRentalDiscordChannel(rentalId, before.channel_id, interaction.user.id);
-    this.economy.createAdminAudit({
+    const auditLogId = this.economy.createAdminAudit({
       guildId,
       actorUserId: interaction.user.id,
       action: "admin_vc_delete",
@@ -491,7 +540,13 @@ export class CommandHandlers {
       after: this.rentals.getRental(rentalId),
       details: { rentalVoiceChannelId: rentalId }
     });
-    await replyEphemeral(interaction, "管理者削除として記録しました。");
+    await this.replyAndAttachAdminAuditLog(
+      interaction,
+      "管理者削除として記録しました。",
+      auditLogId,
+      guildId,
+      `${interaction.user.username} がレンタルVC #${rentalId} を管理者削除しました。`
+    );
   }
 
   private async adminReward(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -511,7 +566,7 @@ export class CommandHandlers {
     this.assertHasPatch(patch, "変更項目を1つ以上指定してください。");
     this.settings.updateVoiceRewardSettings(interaction.guildId as string, patch);
     const after = this.settings.getVoiceRewardSettings(interaction.guildId as string);
-    this.economy.createAdminAudit({
+    const auditLogId = this.economy.createAdminAudit({
       guildId: interaction.guildId as string,
       actorUserId: interaction.user.id,
       action: "admin_reward_config",
@@ -519,7 +574,13 @@ export class CommandHandlers {
       before,
       after
     });
-    await replyEphemeral(interaction, "VC報酬設定を更新しました。");
+    await this.replyAndAttachAdminAuditLog(
+      interaction,
+      "VC報酬設定を更新しました。",
+      auditLogId,
+      interaction.guildId as string,
+      `${interaction.user.username} がVC報酬設定を更新しました。`
+    );
   }
 
   private async adminMaintenance(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -535,7 +596,7 @@ export class CommandHandlers {
     const reason = interaction.options.getString("reason", true);
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const result = await maintenance.runOnce();
-    this.economy.createAdminAudit({
+    const auditLogId = this.economy.createAdminAudit({
       guildId: interaction.guildId as string,
       actorUserId: interaction.user.id,
       action: "admin_maintenance_run",
@@ -551,6 +612,7 @@ export class CommandHandlers {
         `VC報酬チェック対象セッション: ${result.voiceRewardSessions}`
       ].join("\n")
     );
+    await this.attachAdminAuditLog(auditLogId, interaction.guildId as string, `${interaction.user.username} がメンテナンス処理を手動実行しました。`);
   }
 
   private async adminConfig(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -562,7 +624,7 @@ export class CommandHandlers {
         currency_name: interaction.options.getString("name", true)
       });
       const after = this.settings.getGuildSettings(interaction.guildId as string);
-      this.economy.createAdminAudit({
+      const auditLogId = this.economy.createAdminAudit({
         guildId: interaction.guildId as string,
         actorUserId: interaction.user.id,
         action: "admin_config_currency",
@@ -570,7 +632,13 @@ export class CommandHandlers {
         before,
         after
       });
-      await replyEphemeral(interaction, "通貨名を更新しました。");
+      await this.replyAndAttachAdminAuditLog(
+        interaction,
+        "通貨名を更新しました。",
+        auditLogId,
+        interaction.guildId as string,
+        `${interaction.user.username} が通貨名を更新しました。`
+      );
       return;
     }
     if (subcommand === "log-channel") {
@@ -582,7 +650,7 @@ export class CommandHandlers {
         log_channel_id: channel.id
       });
       const after = this.settings.getGuildSettings(interaction.guildId as string);
-      this.economy.createAdminAudit({
+      const auditLogId = this.economy.createAdminAudit({
         guildId: interaction.guildId as string,
         actorUserId: interaction.user.id,
         action: "admin_config_log_channel",
@@ -590,25 +658,24 @@ export class CommandHandlers {
         before,
         after
       });
-      await replyEphemeral(interaction, "ログチャンネルを更新しました。");
+      await this.replyAndAttachAdminAuditLog(
+        interaction,
+        "ログチャンネルを更新しました。",
+        auditLogId,
+        interaction.guildId as string,
+        `${interaction.user.username} がログチャンネルを更新しました。`
+      );
       return;
     }
     if (subcommand === "admin-roles") {
       const reason = interaction.options.getString("reason", true);
-      const roles = interaction.options
-        .getString("roles", true)
-        .split(",")
-        .map((role) => role.trim())
-        .filter(Boolean);
-      if (roles.length === 0 || roles.some((roleId) => !this.isSnowflake(roleId))) {
-        throw new DomainError("管理者ロールIDは17から20桁のSnowflake IDをカンマ区切りで指定してください。", "invalid_admin_role_ids");
-      }
+      const roles = this.getSelectedRoleIds(interaction);
       const before = this.settings.getGuildSettings(interaction.guildId as string);
       this.settings.updateGuildSettings(interaction.guildId as string, {
         admin_role_ids_json: stringifyJson(roles)
       });
       const after = this.settings.getGuildSettings(interaction.guildId as string);
-      this.economy.createAdminAudit({
+      const auditLogId = this.economy.createAdminAudit({
         guildId: interaction.guildId as string,
         actorUserId: interaction.user.id,
         action: "admin_config_admin_roles",
@@ -616,7 +683,37 @@ export class CommandHandlers {
         before,
         after
       });
-      await replyEphemeral(interaction, "管理者ロールを更新しました。");
+      await this.replyAndAttachAdminAuditLog(
+        interaction,
+        "管理者ロールを更新しました。",
+        auditLogId,
+        interaction.guildId as string,
+        `${interaction.user.username} が管理者ロールを更新しました。`
+      );
+      return;
+    }
+    if (subcommand === "admin-roles-clear") {
+      const reason = interaction.options.getString("reason", true);
+      const before = this.settings.getGuildSettings(interaction.guildId as string);
+      this.settings.updateGuildSettings(interaction.guildId as string, {
+        admin_role_ids_json: stringifyJson([])
+      });
+      const after = this.settings.getGuildSettings(interaction.guildId as string);
+      const auditLogId = this.economy.createAdminAudit({
+        guildId: interaction.guildId as string,
+        actorUserId: interaction.user.id,
+        action: "admin_config_admin_roles",
+        reason,
+        before,
+        after
+      });
+      await this.replyAndAttachAdminAuditLog(
+        interaction,
+        "管理者ロールを空に戻しました。",
+        auditLogId,
+        interaction.guildId as string,
+        `${interaction.user.username} が管理者ロール設定を空に戻しました。`
+      );
       return;
     }
     const settings = this.settings.getGuildSettings(interaction.guildId as string);
@@ -650,6 +747,62 @@ export class CommandHandlers {
     return null;
   }
 
+  private async attachAdminAuditLog(auditLogId: number, guildId: string, content: string): Promise<void> {
+    const logChannelId = this.settings.getGuildSettings(guildId).log_channel_id;
+    if (!logChannelId) {
+      this.economy.attachAdminAuditDiscordLog(auditLogId, { channelId: null, messageId: null, error: null });
+      return;
+    }
+    const channel = await this.client.channels.fetch(logChannelId).catch((error: unknown) => {
+      this.economy.attachAdminAuditDiscordLog(auditLogId, {
+        channelId: logChannelId,
+        messageId: null,
+        error: this.formatDiscordError(error, "Discordログチャンネルを取得できませんでした。")
+      });
+      return null;
+    });
+    if (!channel) return;
+    if (!("send" in channel) || typeof channel.send !== "function") {
+      this.economy.attachAdminAuditDiscordLog(auditLogId, {
+        channelId: logChannelId,
+        messageId: null,
+        error: "Discordログチャンネルへ送信できません。"
+      });
+      return;
+    }
+    const result = await sendLog(channel as SendableChannel, content);
+    this.economy.attachAdminAuditDiscordLog(auditLogId, this.toAuditLogResult(result));
+  }
+
+  private async replyAndAttachAdminAuditLog(
+    interaction: ChatInputCommandInteraction,
+    replyContent: string,
+    auditLogId: number,
+    guildId: string,
+    logContent: string
+  ): Promise<void> {
+    await replyEphemeral(interaction, replyContent);
+    await this.attachAdminAuditLog(auditLogId, guildId, logContent);
+  }
+
+  private toAuditLogResult(result: SendLogResult): { channelId: string | null; messageId: string | null; error?: string | null } {
+    return {
+      channelId: result.channelId,
+      messageId: result.messageId,
+      error: result.status === "failed" ? (result.error ?? "Discordログ送信に失敗しました。") : null
+    };
+  }
+
+  private async notifyPayee(target: User, content: string): Promise<void> {
+    const send = (target as User & { send?: (message: string) => Promise<unknown> }).send;
+    if (typeof send !== "function") return;
+    try {
+      await send.call(target, content);
+    } catch {
+      // 受取人のDM拒否や一時エラーでは、送金DB処理をロールバックしない。
+    }
+  }
+
   private async tryDeleteRentalDiscordChannel(rentalVoiceChannelId: number, channelId: string | null, actorUserId: string): Promise<void> {
     if (!channelId) return;
     try {
@@ -667,15 +820,46 @@ export class CommandHandlers {
     }
   }
 
-  private formatTransactions(
-    rows: Array<{ id: number; type: string; amount: number; currency_name_snapshot?: string; created_at: string }>
-  ): string {
+  private formatTransactions(rows: TransactionRow[], perspectiveUserId?: string): string {
     if (rows.length === 0) return "履歴はありません。";
     return this.truncateMessage(
       rows
-        .map((row) => `取引番号 #${row.id}: ${this.formatTransactionType(row.type)} / 金額: ${row.amount}${row.currency_name_snapshot ?? ""} / 日時: ${row.created_at}`)
+        .map((row) => {
+          const direction = perspectiveUserId ? ` / 方向: ${this.formatTransactionDirection(row, perspectiveUserId)}` : "";
+          const deltas = this.formatTransactionDeltas(row, perspectiveUserId);
+          const users = ` / 送金元: ${row.from_user_id ?? "なし"} / 送金先: ${row.to_user_id ?? "なし"}`;
+          const source = ` / 実行元: ${this.formatSource(row.source)}`;
+          const related = row.related_entity_type
+            ? ` / 関連: ${row.related_entity_type}${row.related_entity_id ? `#${row.related_entity_id}` : ""}`
+            : "";
+          return `取引番号 #${row.id}: ${this.formatTransactionType(row.type)}${direction} / 金額: ${row.amount}${
+            row.currency_name_snapshot
+          } / ${deltas}${users}${source}${related} / 日時: ${row.created_at}`;
+        })
         .join("\n")
     );
+  }
+
+  private formatTransactionDirection(row: TransactionRow, perspectiveUserId: string): string {
+    if (row.from_user_id === perspectiveUserId && row.to_user_id === perspectiveUserId) return "自分内の移動";
+    if (row.to_user_id === perspectiveUserId) return "入金";
+    if (row.from_user_id === perspectiveUserId) return "出金";
+    return "関連";
+  }
+
+  private formatTransactionDeltas(row: TransactionRow, perspectiveUserId?: string): string {
+    const walletDelta =
+      row.type === "transfer" && perspectiveUserId && row.from_user_id === perspectiveUserId
+        ? -row.amount
+        : row.type === "transfer" && perspectiveUserId && row.to_user_id === perspectiveUserId
+          ? row.amount
+          : row.wallet_delta;
+    return `財布差分: ${this.formatSignedAmount(walletDelta)} / 銀行差分: ${this.formatSignedAmount(row.bank_delta)}`;
+  }
+
+  private formatSignedAmount(amount: number): string {
+    if (amount > 0) return `+${amount}`;
+    return String(amount);
   }
 
   private formatAuditLogs(rows: AdminAuditLogRow[]): string {
@@ -689,11 +873,24 @@ export class CommandHandlers {
             `理由: ${row.reason}`,
             `変更前: ${this.compactJson(row.before_json)}`,
             `変更後: ${this.compactJson(row.after_json)}`,
-            `詳細: ${this.compactJson(row.details_json)}`
+            `詳細: ${this.compactJson(row.details_json)}`,
+            `Discordログ: ${this.formatDiscordLogLink(row)}`
           ].join("\n")
         )
         .join("\n\n")
     );
+  }
+
+  private formatDiscordLogLink(row: AdminAuditLogRow): string {
+    if (row.discord_channel_id && row.discord_message_id) {
+      return `${row.discord_channel_id}/${row.discord_message_id}`;
+    }
+    const details = this.parseJsonObject(row.details_json);
+    const discordLog = details.discordLog;
+    if (discordLog && typeof discordLog === "object" && "status" in discordLog && discordLog.status === "failed") {
+      return "送信失敗";
+    }
+    return "未記録";
   }
 
   private formatRentalList(rows: RentalVoiceChannelRow[]): string {
@@ -771,6 +968,18 @@ export class CommandHandlers {
     }
   }
 
+  private parseJsonObject(json: string): Record<string, unknown> {
+    try {
+      const value = JSON.parse(json) as unknown;
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        return value as Record<string, unknown>;
+      }
+    } catch {
+      return {};
+    }
+    return {};
+  }
+
   private formatTransactionType(type: string): string {
     return this.labelWithCode(TRANSACTION_TYPE_LABELS[type] ?? "未登録の取引", type);
   }
@@ -793,6 +1002,10 @@ export class CommandHandlers {
 
   private formatCapWindow(capWindow: string): string {
     return this.labelWithCode(CAP_WINDOW_LABELS[capWindow] ?? "未登録の上限単位", capWindow);
+  }
+
+  private formatSource(source: string): string {
+    return this.labelWithCode(DISPLAY_VALUE_LABELS[source] ?? "未登録の実行元", source);
   }
 
   private sanitizeJsonValue(value: unknown): unknown {
@@ -884,8 +1097,19 @@ export class CommandHandlers {
     return channel.id;
   }
 
-  private isSnowflake(value: string): boolean {
-    return /^\d{17,20}$/.test(value);
+  private getSelectedRoleIds(interaction: ChatInputCommandInteraction): string[] {
+    const roles = ["role1", "role2", "role3", "role4", "role5"]
+      .map((name, index) => interaction.options.getRole(name, index === 0))
+      .filter((role): role is Role => Boolean(role));
+    const ids = [...new Set(roles.map((role) => role.id))];
+    if (ids.length === 0) {
+      throw new DomainError("管理者ロールを1つ以上選択してください。", "invalid_admin_role_ids");
+    }
+    const invalidGuildRole = roles.find((role) => "guild" in role && role.guild?.id && role.guild.id !== interaction.guildId);
+    if (invalidGuildRole) {
+      throw new DomainError("このサーバーのロールだけ指定できます。", "invalid_admin_role_guild");
+    }
+    return ids;
   }
 
   private assertLogChannelSendable(channel: ResolvedLogChannel, interaction: ChatInputCommandInteraction): void {
@@ -904,9 +1128,13 @@ export class CommandHandlers {
   }
 
   private formatDeletionError(error: unknown): string {
+    return this.formatDiscordError(error, "Discordチャンネル削除に失敗しました。");
+  }
+
+  private formatDiscordError(error: unknown, fallback: string): string {
     if (error instanceof Error && error.message) {
       return error.message.slice(0, 200);
     }
-    return "Discordチャンネル削除に失敗しました。";
+    return fallback;
   }
 }

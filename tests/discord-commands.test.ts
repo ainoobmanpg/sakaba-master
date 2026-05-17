@@ -32,6 +32,9 @@ describe("discord command definitions", () => {
     );
     expect(subcommandNames("admin-reward")).toEqual(expect.arrayContaining(["show", "set"]));
     expect(subcommandNames("admin-maintenance")).toEqual(["run"]);
+    expect(subcommandNames("admin-config")).toEqual(
+      expect.arrayContaining(["show", "currency", "log-channel", "admin-roles", "admin-roles-clear"])
+    );
   });
 
   it("places required options before optional options for Discord API validation", () => {

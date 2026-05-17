@@ -47,6 +47,8 @@ describe("discord output copy", () => {
 
     expect(transactions.replyContent).toContain("取引番号 #");
     expect(transactions.replyContent).toContain("残高付与（admin_grant）");
+    expect(transactions.replyContent).toContain("財布差分:");
+    expect(transactions.replyContent).toContain("実行元:");
     expect(audit.replyContent).toContain("操作番号 #");
     expect(audit.replyContent).toContain("残高付与（admin_grant）");
     expect(audit.replyContent).toContain("実行者:");
@@ -143,7 +145,8 @@ function interaction(
         if (required && value === null) throw new Error(`missing user ${name}`);
         return value;
       },
-      getChannel: () => null
+      getChannel: () => null,
+      getRole: () => null
     },
     reply: async (message: { content: string }) => {
       commandInteraction.replied = true;

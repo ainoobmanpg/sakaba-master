@@ -28,7 +28,7 @@ describe("db-migrate", () => {
     });
 
     expect(result.mode).toBe("dry-run");
-    expect(result.pendingMigrations.map((migration) => migration.version)).toEqual([1, 2]);
+    expect(result.pendingMigrations.map((migration) => migration.version)).toEqual([1, 2, 3]);
     await expect(access(result.backupPath)).rejects.toThrow();
     await expect(readdir(path.join(directory, "reports"))).rejects.toThrow();
 
@@ -55,7 +55,7 @@ describe("db-migrate", () => {
     });
 
     expect(result.mode).toBe("apply");
-    expect(result.pendingMigrations.map((migration) => migration.version)).toEqual([1, 2]);
+    expect(result.pendingMigrations.map((migration) => migration.version)).toEqual([1, 2, 3]);
     await expect(access(result.backupPath)).resolves.toBeUndefined();
     await expect(access(result.reportPaths.before)).resolves.toBeUndefined();
     await expect(access(result.reportPaths.after)).resolves.toBeUndefined();
@@ -68,7 +68,7 @@ describe("db-migrate", () => {
       schemaMigrations: Array<{ version: number }>;
       voiceRewardSessions: { activeCount: number };
     };
-    expect(afterReport.schemaMigrations.map((migration) => migration.version)).toEqual([1, 2]);
+    expect(afterReport.schemaMigrations.map((migration) => migration.version)).toEqual([1, 2, 3]);
     expect(afterReport.voiceRewardSessions.activeCount).toBe(1);
   });
 

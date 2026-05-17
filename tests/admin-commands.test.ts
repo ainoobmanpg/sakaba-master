@@ -26,15 +26,39 @@ describe("admin command input validation", () => {
     );
   });
 
-  it("rejects invalid admin role IDs", async () => {
+  it("sets and clears admin roles through role options", async () => {
+    const { db, handlers } = setup();
+
+    await expectReply(
+      handlers,
+      interaction("admin-config", "admin-roles", {
+        strings: { reason: "権限設定" },
+        roles: { role1: { id: "123456789012345678", guild: { id: "guild" } } }
+      }),
+      "管理者ロールを更新しました。"
+    );
+    expect(new SettingsService(db).getGuildSettings("guild").admin_role_ids_json).toBe("[\"123456789012345678\"]");
+
+    await expectReply(
+      handlers,
+      interaction("admin-config", "admin-roles-clear", {
+        strings: { reason: "権限解除" }
+      }),
+      "管理者ロールを空に戻しました。"
+    );
+    expect(new SettingsService(db).getGuildSettings("guild").admin_role_ids_json).toBe("[]");
+  });
+
+  it("rejects admin roles from another guild", async () => {
     const { handlers } = setup();
 
     await expectReply(
       handlers,
       interaction("admin-config", "admin-roles", {
-        strings: { roles: "not-a-role", reason: "入力確認" }
+        strings: { reason: "入力確認" },
+        roles: { role1: { id: "123456789012345678", guild: { id: "other-guild" } } }
       }),
-      "管理者ロールIDは17から20桁のSnowflake IDをカンマ区切りで指定してください。"
+      "このサーバーのロールだけ指定できます。"
     );
   });
 
@@ -180,6 +204,128 @@ describe("admin command input validation", () => {
     expect(new EconomyService(db).getBalance("guild", "admin").wallet).toBe(75);
   });
 
+  it("notifies the payee by DM without rolling back when DM fails", async () => {
+    const { db, handlers } = setup();
+    const economy = new EconomyService(db);
+    economy.adminAdjust({
+      guildId: "guild",
+      targetUserId: "admin",
+      actorUserId: "admin",
+      account: "wallet",
+      mode: "grant",
+      amount: 100,
+      reason: "送金準備"
+    });
+    const payee = {
+      id: "alice",
+      username: "alice",
+      send: async () => {
+        throw new Error("DM closed");
+      }
+    };
+
+    const pay = interaction("pay", "", {
+      integers: { amount: 25 },
+      users: { user: payee }
+    });
+    await handlers.handle(pay as never);
+
+    expect(pay.replyContent).toBe("alice へ 25 送金しました。");
+    expect(economy.getBalance("guild", "alice").wallet).toBe(25);
+  });
+
+  it("links admin audit rows to Discord log messages", async () => {
+    const { db, handlers } = setup({
+      client: {
+        user: { id: "bot" },
+        channels: {
+          fetch: async () => sendableTextChannel("123456789012345678")
+        }
+      } as never
+    });
+    new SettingsService(db).updateGuildSettings("guild", { log_channel_id: "123456789012345678" });
+
+    await expectReply(
+      handlers,
+      interaction("admin-config", "currency", {
+        strings: { name: "コイン", reason: "表示変更" }
+      }),
+      "通貨名を更新しました。"
+    );
+
+    const audit = db.prepare("SELECT * FROM admin_audit_logs WHERE action = 'admin_config_currency'").get() as {
+      discord_channel_id: string | null;
+      discord_message_id: string | null;
+    };
+    expect(audit.discord_channel_id).toBe("123456789012345678");
+    expect(audit.discord_message_id).toBe("message-123456789012345678");
+  });
+
+  it("records Discord log send failures in admin audit details", async () => {
+    const { db, handlers } = setup({
+      client: {
+        user: { id: "bot" },
+        channels: {
+          fetch: async () => ({
+            id: "123456789012345678",
+            send: async () => {
+              throw new Error("missing access");
+            }
+          })
+        }
+      } as never
+    });
+    new SettingsService(db).updateGuildSettings("guild", { log_channel_id: "123456789012345678" });
+
+    await expectReply(
+      handlers,
+      interaction("admin-config", "currency", {
+        strings: { name: "コイン", reason: "表示変更" }
+      }),
+      "通貨名を更新しました。"
+    );
+
+    const audit = db.prepare("SELECT * FROM admin_audit_logs WHERE action = 'admin_config_currency'").get() as {
+      discord_channel_id: string | null;
+      discord_message_id: string | null;
+      details_json: string;
+    };
+    expect(audit.discord_channel_id).toBe("123456789012345678");
+    expect(audit.discord_message_id).toBeNull();
+    expect(JSON.parse(audit.details_json)).toMatchObject({ discordLog: { status: "failed" } });
+  });
+
+  it("records configured Discord log channel fetch failures as failures", async () => {
+    const { db, handlers } = setup({
+      client: {
+        user: { id: "bot" },
+        channels: {
+          fetch: async () => {
+            throw new Error("missing channel");
+          }
+        }
+      } as never
+    });
+    new SettingsService(db).updateGuildSettings("guild", { log_channel_id: "123456789012345678" });
+
+    await expectReply(
+      handlers,
+      interaction("admin-config", "currency", {
+        strings: { name: "コイン", reason: "表示変更" }
+      }),
+      "通貨名を更新しました。"
+    );
+
+    const audit = db.prepare("SELECT * FROM admin_audit_logs WHERE action = 'admin_config_currency'").get() as {
+      discord_channel_id: string | null;
+      discord_message_id: string | null;
+      details_json: string;
+    };
+    expect(audit.discord_channel_id).toBe("123456789012345678");
+    expect(audit.discord_message_id).toBeNull();
+    expect(JSON.parse(audit.details_json)).toMatchObject({ discordLog: { status: "failed", error: "missing channel" } });
+  });
+
   it("formats transaction and audit histories with Japanese labels", async () => {
     const { db, handlers } = setup();
     const economy = new EconomyService(db);
@@ -200,6 +346,9 @@ describe("admin command input validation", () => {
     await handlers.handle(transactions as never);
     expect(transactions.replyContent).toContain("残高付与（admin_grant）");
     expect(transactions.replyContent).toContain("100ゴールド");
+    expect(transactions.replyContent).toContain("方向: 入金");
+    expect(transactions.replyContent).toContain("財布差分: +100");
+    expect(transactions.replyContent).toContain("送金先: alice");
 
     const audit = interaction("admin-history", "audit", { integers: { limit: 10 } });
     await handlers.handle(audit as never);
@@ -258,7 +407,8 @@ function interaction(
     strings?: Record<string, string>;
     integers?: Record<string, number>;
     channels?: Record<string, { id: string; type: ChannelType; guildId?: string; send?: unknown; permissionsFor?: unknown }>;
-    users?: Record<string, { id: string; username: string }>;
+    users?: Record<string, { id: string; username: string; send?: (message: string) => Promise<unknown> }>;
+    roles?: Record<string, { id: string; guild?: { id: string } }>;
   }
 ) {
   const commandInteraction = {
@@ -291,6 +441,11 @@ function interaction(
         const value = values.channels?.[name] ?? null;
         if (required && value === null) throw new Error(`missing channel ${name}`);
         return value;
+      },
+      getRole: (name: string, required?: boolean) => {
+        const value = values.roles?.[name] ?? null;
+        if (required && value === null) throw new Error(`missing role ${name}`);
+        return value;
       }
     },
     reply: async (message: { content: string }) => {
@@ -309,7 +464,7 @@ function sendableTextChannel(id: string, canSend = true) {
     id,
     guildId: "guild",
     type: ChannelType.GuildText,
-    send: async () => undefined,
+    send: async () => ({ id: `message-${id}`, channelId: id }),
     permissionsFor: () => ({ has: () => canSend })
   };
 }

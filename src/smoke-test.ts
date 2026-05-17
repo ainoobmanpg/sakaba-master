@@ -70,6 +70,7 @@ interface MockInteraction {
     getInteger: (name: string, required?: boolean) => number | null;
     getUser: (name: string, required?: boolean) => MockUser | null;
     getChannel: (name: string, required?: boolean) => MockChannel | null;
+    getRole: (name: string, required?: boolean) => { id: string; guild?: { id: string } } | null;
   };
   reply: (message: { content: string; ephemeral?: boolean }) => Promise<void>;
   followUp: (message: { content: string; ephemeral?: boolean }) => Promise<void>;
@@ -562,6 +563,10 @@ function mockInteraction(
         const value = values.channels?.[name] ?? null;
         if (required && value === null) throw new Error(`missing channel option ${name}`);
         return value;
+      },
+      getRole: (_name, required = false) => {
+        if (required) throw new Error("missing role option");
+        return null;
       }
     },
     reply: async (message) => {

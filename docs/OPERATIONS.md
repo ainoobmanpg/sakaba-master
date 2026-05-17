@@ -113,7 +113,7 @@ Bot権限:
 ```text
 /admin-config log-channel channel:#酒場のマスターログ reason:初期設定
 /admin-vc settings reason:初期設定 category:<カテゴリ>
-/admin-config admin-roles roles:<ロールID1>,<ロールID2> reason:初期設定
+/admin-config admin-roles role1:<管理者ロール> reason:初期設定
 ```
 
 レンタルVCカテゴリを一時的に使わない、または削除済みカテゴリIDを外す場合は、DBを直接編集せずに次で解除します。
@@ -134,7 +134,7 @@ grep -q '^ADMIN_ALLOW_ALL=true$' /etc/sakaba-master/sakaba-master.env && echo 'a
 grep -q '^ADMIN_ROLE_IDS=[0-9]' /etc/sakaba-master/sakaba-master.env && echo 'admin-role-ids-configured'
 ```
 
-Discord上では `/admin-config show` でDBに保存済みの管理者ロールと一時管理モードを確認します。開発鯖での調整が終わったら、`/admin-config admin-roles roles:<管理者ロールID> reason:本番管理者ロール設定` でDB設定を保存し、envの `ADMIN_ALLOW_ALL=false` へ切り替えてからサービスを再起動します。
+Discord上では `/admin-config show` でDBに保存済みの管理者ロールと一時管理モードを確認します。開発鯖での調整が終わったら、`/admin-config admin-roles role1:<管理者ロール> reason:本番管理者ロール設定` でDB設定を保存し、envの `ADMIN_ALLOW_ALL=false` へ切り替えてからサービスを再起動します。管理者ロールを空に戻す場合は `/admin-config admin-roles-clear reason:<理由>` を使いますが、`ADMIN_ALLOW_ALL=false` かつDiscord管理者権限もない状態ではロックアウトするため、必ず別の管理経路を確認してから実行します。
 
 ## ローカル確認
 

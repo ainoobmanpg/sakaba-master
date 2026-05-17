@@ -197,12 +197,17 @@ export class RentalVoiceService {
     });
   }
 
-  changeOwner(rentalVoiceChannelId: number, actorUserId: string, newOwnerUserId: string, reason: string): RentalVoiceChannelRow {
+  changeOwner(
+    rentalVoiceChannelId: number,
+    actorUserId: string,
+    newOwnerUserId: string,
+    reason: string
+  ): RentalVoiceChannelRow & { auditLogId: number } {
     const rental = this.getRental(rentalVoiceChannelId);
     this.db
       .prepare("UPDATE rental_voice_channels SET owner_user_id = ?, updated_at = ? WHERE id = ?")
       .run(newOwnerUserId, nowIso(), rental.id);
-    this.economy.createAdminAudit({
+    const auditLogId = this.economy.createAdminAudit({
       guildId: rental.guild_id,
       actorUserId,
       action: "admin_vc_owner_change",
@@ -216,7 +221,7 @@ export class RentalVoiceService {
       beforeOwnerUserId: rental.owner_user_id,
       afterOwnerUserId: newOwnerUserId
     });
-    return this.getRental(rental.id);
+    return { ...this.getRental(rental.id), auditLogId };
   }
 
   markEmptySince(rentalVoiceChannelId: number, emptySince: Date | null): void {

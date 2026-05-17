@@ -252,8 +252,18 @@ export const commandBuilders = [
     .addSubcommand((subcommand) =>
       subcommand
         .setName("admin-roles")
-        .setDescription("管理者ロールIDをカンマ区切りで変更します")
-        .addStringOption((option) => option.setName("roles").setDescription("ロールIDのカンマ区切り").setRequired(true))
+        .setDescription("管理者ロールを選択式で変更します")
+        .addRoleOption((option) => option.setName("role1").setDescription("管理者ロール1").setRequired(true))
+        .addStringOption((option) => option.setName("reason").setDescription("理由").setRequired(true))
+        .addRoleOption((option) => option.setName("role2").setDescription("管理者ロール2").setRequired(false))
+        .addRoleOption((option) => option.setName("role3").setDescription("管理者ロール3").setRequired(false))
+        .addRoleOption((option) => option.setName("role4").setDescription("管理者ロール4").setRequired(false))
+        .addRoleOption((option) => option.setName("role5").setDescription("管理者ロール5").setRequired(false))
+    )
+    .addSubcommand((subcommand) =>
+      subcommand
+        .setName("admin-roles-clear")
+        .setDescription("管理者ロール設定を空に戻します")
         .addStringOption((option) => option.setName("reason").setDescription("理由").setRequired(true))
     )
 ];

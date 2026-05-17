@@ -96,7 +96,7 @@ export class EconomyService {
     };
   }
 
-  adminAdjust(input: AdminAdjustInput): void {
+  adminAdjust(input: AdminAdjustInput): number {
     if (input.mode === "set") {
       if (!Number.isInteger(input.amount) || input.amount < 0) {
         throw new DomainError("金額は0以上の整数で指定してください。", "invalid_amount");
@@ -136,7 +136,7 @@ export class EconomyService {
         actorUserId: input.actorUserId,
         source: "admin_command"
       });
-      this.createAdminAudit({
+      return this.createAdminAudit({
         guildId: input.guildId,
         actorUserId: input.actorUserId,
         action: type,
@@ -146,7 +146,7 @@ export class EconomyService {
         after: { ...before, balance: nextBalance }
       });
     });
-    fn();
+    return fn();
   }
 
   pay(guildId: string, fromUserId: string, toUserId: string, amount: number, reason: string | null): void {
@@ -253,7 +253,7 @@ export class EconomyService {
     fn();
   }
 
-  freeze(guildId: string, targetUserId: string, target: FreezeTarget, actorUserId: string, reason: string): void {
+  freeze(guildId: string, targetUserId: string, target: FreezeTarget, actorUserId: string, reason: string): number {
     this.requireReason(reason);
     const fn = this.db.transaction(() => {
       this.ensureAccounts(guildId, targetUserId);
@@ -277,7 +277,7 @@ export class EconomyService {
            VALUES (?, ?, ?, ?, ?, ?)`
         )
         .run(guildId, targetUserId, target, reason, actorUserId, now);
-      this.createAdminAudit({
+      return this.createAdminAudit({
         guildId,
         actorUserId,
         action: "admin_freeze",
@@ -287,10 +287,10 @@ export class EconomyService {
         after: this.getBalance(guildId, targetUserId)
       });
     });
-    fn();
+    return fn();
   }
 
-  unfreeze(guildId: string, targetUserId: string, target: FreezeTarget, actorUserId: string, reason: string): void {
+  unfreeze(guildId: string, targetUserId: string, target: FreezeTarget, actorUserId: string, reason: string): number {
     this.requireReason(reason);
     const fn = this.db.transaction(() => {
       this.ensureAccounts(guildId, targetUserId);
@@ -316,7 +316,7 @@ export class EconomyService {
              AND (? = 'all' OR target = ?)`
         )
         .run(actorUserId, now, guildId, targetUserId, target, target);
-      this.createAdminAudit({
+      return this.createAdminAudit({
         guildId,
         actorUserId,
         action: "admin_unfreeze",
@@ -326,7 +326,7 @@ export class EconomyService {
         after: this.getBalance(guildId, targetUserId)
       });
     });
-    fn();
+    return fn();
   }
 
   listUserTransactions(guildId: string, userId: string, limit = 20): TransactionRow[] {
@@ -427,13 +427,15 @@ export class EconomyService {
     before?: unknown;
     after?: unknown;
     details?: unknown;
+    discordChannelId?: string | null;
+    discordMessageId?: string | null;
   }): number {
     const result = this.db
       .prepare(
         `INSERT INTO admin_audit_logs (
           guild_id, actor_user_id, action, target_user_id, reason,
-          before_json, after_json, details_json, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          before_json, after_json, details_json, discord_channel_id, discord_message_id, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         input.guildId,
@@ -444,9 +446,34 @@ export class EconomyService {
         stringifyJson(input.before ?? {}),
         stringifyJson(input.after ?? {}),
         stringifyJson(input.details ?? {}),
+        input.discordChannelId ?? null,
+        input.discordMessageId ?? null,
         nowIso()
       );
     return Number(result.lastInsertRowid);
+  }
+
+  attachAdminAuditDiscordLog(
+    auditLogId: number,
+    result: { channelId: string | null; messageId: string | null; error?: string | null }
+  ): void {
+    const row = this.db.prepare("SELECT details_json FROM admin_audit_logs WHERE id = ?").get(auditLogId) as
+      | { details_json: string }
+      | undefined;
+    if (!row) return;
+    const details = parseDetails(row.details_json);
+    const nextDetails = result.error
+      ? { ...details, discordLog: { status: "failed", error: result.error } }
+      : result.messageId
+        ? { ...details, discordLog: { status: "sent" } }
+        : { ...details, discordLog: { status: "not_configured" } };
+    this.db
+      .prepare(
+        `UPDATE admin_audit_logs
+         SET discord_channel_id = ?, discord_message_id = ?, details_json = ?
+         WHERE id = ?`
+      )
+      .run(result.channelId, result.messageId, stringifyJson(nextDetails), auditLogId);
   }
 
   assertWalletUsable(guildId: string, userId: string): void {
@@ -479,4 +506,16 @@ export class EconomyService {
     if (!Number.isInteger(limit)) return 20;
     return Math.max(1, Math.min(limit, 50));
   }
+}
+
+function parseDetails(json: string): Record<string, unknown> {
+  try {
+    const value = JSON.parse(json) as unknown;
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      return value as Record<string, unknown>;
+    }
+  } catch {
+    // 既存DBの想定外detailsでも、監査ログ更新自体は継続する。
+  }
+  return {};
 }
