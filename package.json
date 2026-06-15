@@ -16,7 +16,7 @@
     "deploy-commands": "node dist/deploy-commands.js"
   },
   "dependencies": {
-    "better-sqlite3": "^11.8.1",
+    "better-sqlite3": "^12.10.1",
     "discord.js": "^14.17.3",
     "dotenv": "^17.4.2"
   },
